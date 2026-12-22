@@ -145,6 +145,7 @@
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
   <button id="importer">Importer GPX</button>
   <button id="pleinEcran">Plein écran</button>
+  <button id="vue" style="grid-column:1/-1">Vue : photos réelles</button>
   <!-- pas de "accept" : Android griserait les fichiers .gpx -->
   <input type="file" id="fichier" hidden>
 </section>
@@ -389,7 +390,9 @@ function construireParcours(points) {
 /* =====================================================================
    5. PAYSAGE : relief, lac, montagnes, arbres, maisons, route
    ===================================================================== */
-const rendu = new THREE.WebGLRenderer({ canvas: $('vue3d'), antialias: true, powerPreference: 'high-performance' });
+let rendu;
+try { rendu = new THREE.WebGLRenderer({ canvas: $('vue3d'), antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('chargement').textContent = 'La 3D (WebGL) est désactivée sur ce navigateur. Ouvre la page dans Google Chrome à jour.'; throw e; }
 let finesse = Math.min(window.devicePixelRatio || 1, 1.5);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, 1, 1, 24000);
@@ -524,17 +527,17 @@ let parcours = null, monde = null;
 const urlPhoto = (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
 const urlAltitude = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const attente = []; let enCours = 0;   // au plus 14 téléchargements à la fois
-function telecharger(url, lire) {
+function telecharger(url, lire, urgent = false) {
   return new Promise((oui, non) => {
     const essai = async (reste) => {
       try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return await lire(r); }
       catch (e) { if (!reste) throw e; await attendre(700); return essai(reste - 1); }
     };
-    attente.push(() => { enCours++; essai(1).then(oui, non).finally(() => { enCours--; attente.shift()?.(); }); });
+    attente[urgent ? 'unshift' : 'push'](() => { enCours++; essai(1).then(oui, non).finally(() => { enCours--; attente.shift()?.(); }); });
     if (enCours < 14) attente.shift()();
   });
 }
-const imageWeb = url => telecharger(url, async r => createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+const imageWeb = (url, urgent) => telecharger(url, async r => createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), urgent);
 
 async function mosaique(p, z, x0, z0, x1, z1, url, avance) {   // assemble les tuiles qui couvrent une zone
   const n = 2 ** z, t = p.ech / n, bx = p.X17 / 2 ** 17 * n, by = p.Y17 / 2 ** 17 * n;
@@ -1196,13 +1199,155 @@ function dessinerPosition(pos, pente) {
 }
 
 /* =====================================================================
+   11 bis. VUE RÉELLE : photos à 360° prises sur la route (Panoramax)
+   Les photos se suivent tous les 10 à 15 m. On les projette sur un volume
+   simple (sol + bords de route) pour donner l'impression d'avancer, et on
+   fond chaque photo dans la suivante. Sans photo, on repasse en 3D.
+   ===================================================================== */
+const PHOTO_ECART = 13;         // distance visée entre deux photos, en mètres
+const photos = (() => {
+  const SEG = 300, AVANCE = 3;  // on cherche les photos par tronçons de 300 m, 900 m à l'avance
+  let chemin = [], reserve = [], trouves = new Map(), aTraiter = -1, demande = -1, version = 0, force = 0, active = memoire.lire('vue', 'photo') !== '3d';
+  const sceneFond = new THREE.Scene(), camFond = new THREE.Camera();
+  const vide = () => ({ carte: null, o: new THREE.Vector3(), M: new THREE.Matrix3(), f: new THREE.Vector4(0, 1, 0, 1) });
+  const U = { inv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Matrix3() }, dir: { value: new THREE.Vector3() }, pente: { value: 0 }, melange: { value: 0 }, force: { value: 0 }, tA: { value: null }, tB: { value: null }, oA: { value: 0 }, oB: { value: 0 }, mA: { value: new THREE.Matrix3() }, mB: { value: new THREE.Matrix3() }, fA: { value: new THREE.Vector4() }, fB: { value: new THREE.Vector4() } };
+  const materiau = new THREE.ShaderMaterial({
+    uniforms: U, depthTest: false, depthWrite: false, transparent: true,
+    vertexShader: `
+      uniform mat4 inv; uniform mat3 cam, mA, mB; uniform vec3 dir; uniform float pente, oA, oB; varying vec3 vA, vB;
+      float volume(vec3 q) {   // moins de 1 : à l'intérieur du volume (route, bas-côtés, horizon)
+        float f = dot(q, dir), c = dot(q, vec3(-dir.z, 0., dir.x)), y = q.y - pente * f;
+        float a = abs(c) / 9., b = abs(f) / 75., h = y < 0. ? -y / 2.3 : y / 40.;
+        a *= a * a; b *= b * b; h *= h * h; return a * a + b * b + h * h;
+      }
+      vec3 toucher(vec3 d, float o) {
+        vec3 p = dir * o; p.y += pente * o; float t0 = 0., t1 = 240.;
+        for (int i = 0; i < 18; i++) { float t = (t0 + t1) * .5; if (volume(p + d * t) < 1.) t0 = t; else t1 = t; }
+        return p + d * t0;
+      }
+      void main() {
+        vec4 v = inv * vec4(position.xy, 1., 1.); vec3 d = normalize(cam * (v.xyz / v.w));
+        vA = mA * toucher(d, oA); vB = mB * toucher(d, oB); gl_Position = vec4(position.xy, 1., 1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D tA, tB; uniform vec4 fA, fB; uniform float melange, force; varying vec3 vA, vB;
+      vec3 lire(sampler2D t, vec4 f, vec3 v) {   // x droite, y haut, z avant ; f = partie de la photo chargée
+        v = normalize(v); float u = .5 + atan(v.x, v.z) / 6.2831853, w = .5 - asin(clamp(v.y, -1., 1.)) / 3.14159265;
+        return texture2D(t, clamp(vec2(.5 + (fract(u - f.x + .5) - .5) / f.y, (w - f.z) / f.w), .001, .999)).rgb;
+      }
+      void main() {
+        vec3 c = lire(tA, fA, vA); if (melange > .001) c = mix(c, lire(tB, fB, vB), melange);
+        gl_FragColor = vec4(c, force);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const ecran = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 96, 60), materiau); ecran.frustumCulled = false; sceneFond.add(ecran);
+
+  const indexRoute = s => ((Math.round(s / parcours.pas) % parcours.N) + parcours.N) % parcours.N;
+  async function chercher(k, v) {   // demande à Panoramax les photos d'un tronçon
+    const p = parcours; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const pts = [];
+    for (let s = k * SEG - 12; s <= (k + 1) * SEG + 12; s += p.pas) { const i = indexRoute(s); pts.push([s, i]); x0 = Math.min(x0, p.X[i]); x1 = Math.max(x1, p.X[i]); z0 = Math.min(z0, p.Z[i]); z1 = Math.max(z1, p.Z[i]); }
+    const [latN, lonO] = p.versLatLon(x0 - 12, z0 - 12), [latS, lonE] = p.versLatLon(x1 + 12, z1 + 12);
+    const url = `https://api.panoramax.xyz/api/search?bbox=${[lonO, latS, lonE, latN].map(q => q.toFixed(6)).join(',')}&limit=1000`;
+    let liste = []; try { liste = (await telecharger(url, q => q.json(), true)).features || []; } catch { /* pas de photo ici : vue 3D */ }
+    if (v !== version) return;
+    const bons = [];
+    for (const f of liste) {
+      const q = f.properties || {}; if (q['pers:interior_orientation']?.field_of_view !== 360 || !Number.isFinite(q['view:azimuth'])) continue;
+      const [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]); let d = 1e9, m = null;
+      for (const e of pts) { const g = Math.hypot(p.X[e[1]] - x, p.Z[e[1]] - z); if (g < d) { d = g; m = e; } }
+      if (d > 14 || m[0] < k * SEG || m[0] >= (k + 1) * SEG) continue;
+      const a = m[1], b = (a + 2) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a], l = Math.hypot(tx, tz) || 1, az = q['view:azimuth'] * Math.PI / 180;
+      const s = m[0] + borne(((x - p.X[a]) * tx + (z - p.Z[a]) * tz) / l, -p.pas, p.pas), grille = Object.values(q['tiles:tile_matrix_sets'] || {})[0]?.tileMatrix?.[0];
+      bons.push({
+        s, d, sens: Math.sin(az) * tx / l - Math.cos(az) * tz / l, az, tangage: (q['pers:pitch'] || 0) * Math.PI / 180, roulis: (q['pers:roll'] || 0) * Math.PI / 180, serie: String(f.collection || q.collection), age: (Date.now() - Date.parse(q.datetime || 0)) / 3.15e10,
+        auteur: q['geovisio:producer'] || f.providers?.at(-1)?.name || 'contributeur', sd: f.assets?.sd?.href, tuiles: f.asset_templates?.tiles?.href, grille, tex: null, etat: 0,
+      });
+    }
+    trouves.set(k, bons); enchainer();
+  }
+  function enchainer() {   // choisit une suite de photos régulière, de préférence de la même série et dans le même sens
+    while (trouves.has(aTraiter)) { reserve.push(...trouves.get(aTraiter)); trouves.delete(aTraiter); aTraiter++; }
+    const limite = aTraiter * SEG - 30;
+    for (;;) {
+      const der = chemin.at(-1), s0 = der ? der.s : -SEG - 1; let mieux = null, cout = 1e9;
+      for (const f of reserve) {
+        const e = f.s - s0; if (e < 6 || f.s > limite || (der && e > 28)) continue;
+        const c = (der ? .3 * Math.abs(e - PHOTO_ECART) + (f.serie !== der.serie ? 5 : 0) : e * .3) + .35 * f.d + (f.sens < 0 ? 4 : 0) + f.age * .7; if (c < cout) { cout = c; mieux = f; }
+      }
+      if (!mieux && der) for (const f of reserve) if (f.s > s0 + 28 && f.s <= limite && (!mieux || f.s < mieux.s)) mieux = f;   // trou : on reprend plus loin
+      if (!mieux) break;
+      chemin.push(mieux); reserve = reserve.filter(f => f.s > mieux.s);
+    }
+  }
+  async function charger(f, v) {   // photo haute définition, seulement la partie devant nous
+    f.etat = 1; const c = document.createElement('canvas');
+    try {
+      const g = f.grille;
+      if (f.tuiles && g && g.matrixWidth >= 4) {
+        const W = g.matrixWidth, H = g.matrixHeight, i = indexRoute(f.s), b = (i + 3) % parcours.N, cap = Math.atan2(parcours.X[b] - parcours.X[i], -(parcours.Z[b] - parcours.Z[i]));
+        const u = .5 + (cap - f.az) / (2 * Math.PI), nc = Math.min(W, Math.ceil(W / 2)), c0 = Math.round(u * W - nc / 2), l0 = Math.floor(H * .25), l1 = Math.max(l0, Math.ceil(H * .75) - 1), nl = l1 - l0 + 1;
+        c.width = 2048; c.height = 1024; const x = c.getContext('2d'), lx = 2048 / nc, ly = 1024 / nl;
+        await Promise.all(Array.from({ length: nc * nl }, (_, k) => { const a = k % nc, l = k / nc | 0; return imageWeb(f.tuiles.replace('{TileCol}', ((c0 + a) % W + W) % W).replace('{TileRow}', l0 + l), true).then(im => { x.drawImage(im, a * lx, l * ly, lx, ly); im.close(); }); }));
+        f.f = [(c0 + nc / 2) / W, nc / W, l0 / H, nl / H];
+      } else { const im = await imageWeb(f.sd, true); c.width = 2048; c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 2048, 1024); im.close(); f.f = [.5, 1, 0, 1]; }
+    } catch { f.etat = 3; return; }
+    if (v !== version || f.jete) { f.etat = 3; return; }
+    const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.flipY = false; T.generateMipmaps = false; T.minFilter = THREE.LinearFilter; rendu.initTexture(T); f.tex = T;
+    // Passage du monde à la photo : cap, puis tangage, puis roulis
+    const sa = Math.sin(f.az), ca = Math.cos(f.az), sp = Math.sin(f.tangage), cp = Math.cos(f.tangage), sr = Math.sin(f.roulis), cr = Math.cos(f.roulis);
+    const F = [cp * sa, sp, -cp * ca], H = [-sp * sa, cp, sp * ca], D = [ca, 0, sa], R = D.map((q, i) => cr * q - sr * H[i]), Up = H.map((q, i) => cr * q + sr * D[i]);
+    f.M = new THREE.Matrix3().set(...R, ...Up, ...F); f.etat = 2;
+  }
+  const jeter = f => { f.jete = true; f.tex?.dispose(); f.tex = null; };
+  return {
+    get active() { return active; }, get force() { return force; }, get chemin() { return chemin; }, sceneFond, camFond,
+    basculer() { active = !active; memoire.ecrire('vue', active ? 'photo' : '3d'); return active; },
+    vider() { version++; chemin.forEach(jeter); chemin = []; reserve = []; trouves = new Map(); aTraiter = demande = -1; force = 0; },
+    couvert(s, long) {   // vrai si des photos sont prêtes ou prévues sans trou sur la distance donnée
+      if (!active || aTraiter * SEG < s + long) return false; let p = s - 20;
+      for (const f of chemin) { if (f.s < s - 20 || f.etat === 3) continue; if (f.s > s + long) break; if (f.s - p > 38) return false; p = f.s; } return p > s + long - 38;
+    },
+    avancer(s, dt) {   // s : position de la caméra le long de la route
+      if (active) {
+        while (demande < Math.floor(s / SEG) + AVANCE) chercher(demande++, version);
+        while (chemin.length > 2 && chemin[1].s < s - 45) jeter(chemin.shift());
+        let n = 0; for (const f of chemin) { if (f.s < s - 14) continue; if (f.s > s + 110 || n++ > 6) break; if (!f.etat) charger(f, version); }
+      }
+      let A = null, B = null;
+      if (active) for (const f of chemin) { if (f.etat !== 2) continue; if (f.s <= s + 3) A = f;   // on passe à la photo 3 m avant sa position : moins d'étirement
+        else { B = f; break; } }
+      if (A && s - A.s > 32) A = null;
+      if (!A && B && B.s - s < 8) { A = B; B = null; }
+      if (B && (!A || B.s - A.s > 45)) B = null;
+      force = borne(force + (A ? dt : -dt) * 1.4, 0, 1);
+      if (A) {
+        U.tA.value = A.tex; U.oA.value = s - A.s; U.mA.value = A.M; U.fA.value.set(...A.f); U.melange.value = 0;
+        if (B) { U.tB.value = B.tex; U.oB.value = s - B.s; U.mB.value = B.M; U.fB.value.set(...B.f); U.melange.value = lisse(.55, 1, (s + 3 - A.s) / (B.s - A.s)); } else { U.tB.value = A.tex; U.mB.value = A.M; U.oB.value = s - A.s; }
+        const noms = [...new Set([A, B].filter(Boolean).map(f => f.auteur))].join(', '); this.credit = `Photos : ${noms}, Panoramax, CC BY-SA 4.0`;
+      } else if (!U.tA.value?.image) force = 0;
+      if (!A && U.tA.value) { const t = U.tA.value; if (!chemin.some(f => f.tex === t)) force = 0; }
+    },
+    dessiner(cam, dx, dz, pente) {
+      U.inv.value.copy(cam.projectionMatrixInverse); U.cam.value.setFromMatrix4(cam.matrixWorld); U.dir.value.set(dx, 0, dz); U.pente.value = pente; U.force.value = force;
+      rendu.render(sceneFond, camFond);
+    },
+  };
+})();
+const nomVue = () => { $('vue').textContent = photos.active ? 'Vue : photos réelles' : 'Vue : 3D'; };
+$('vue').onclick = () => { photos.basculer(); nomVue(); }; nomVue();
+// Le cycliste et l'arche sont dessinés par-dessus les photos
+for (const o of [avatar, arche]) o.traverse(q => q.layers.set(1));
+scene.traverse(o => { if (o.isLight) o.layers.enableAll(); });
+
+/* =====================================================================
    12. CHARGER UN CIRCUIT
    ===================================================================== */
 async function installer(points, reel = true) {
   const p = construireParcours(points);   // si le GPX est mauvais, l'ancien circuit reste en place
   let geo = null; if (reel) try { geo = await chargerReel(p); } catch (e) { console.warn('Paysage réel indisponible :', e.message); }
   $('chargement').textContent = 'Construction du relief…'; await attendre(30);
-  monde?.detruire(); parcours = p; monde = construireMonde(p, geo); $('credits').hidden = !geo;
+  photos.vider(); monde?.detruire(); parcours = p; monde = construireMonde(p, geo); 
   etat.metres = 0; etat.vitesse = 0; w.metres0 = 0; arche.visible = false;
   monde.suivre(p.X[0], p.Z[0], true); dessinerFonds();
   if (reel && !geo) message('Je n’ai pas pu télécharger le vrai paysage : décor simplifié pour cette fois. Vérifie le Wi-Fi puis recharge la page.', 9000);
@@ -1254,13 +1399,21 @@ function image(t) {
   parcours.point(s + 7, pC); camera.lookAt(pC.x + cote.x * 1.1, pC.y + 1.15, pC.z + cote.z * 1.1);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  monde.suivre(pA.x, pA.z, false);
+  photos.avancer(s - 6.2, dt); const plein = photos.force >= 1;
+  if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   if (arche.visible) { matHalo.opacity = .3 + .14 * Math.sin(t / 170); if (s > posArche + 12) arche.visible = false; }
   texVagues.offset.set(t / 90000, t / 60000);
-  rendu.render(scene, camera);
+  if (photos.force <= 0) { camera.layers.enableAll(); rendu.render(scene, camera); }
+  else {
+    rendu.autoClear = false; rendu.clear();
+    if (!plein) { camera.layers.set(0); rendu.render(scene, camera); }
+    camera.updateMatrixWorld(); photos.dessiner(camera, dx / l, dz / l, borne(pente, -.15, .15));
+    rendu.clearDepth(); camera.layers.set(1); rendu.render(scene, camera); rendu.autoClear = true;
+  }
 
   if (t - tHud > 200) {
-    tHud = t; majSeance(); dessinerPosition(pA, pente);
+    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð' : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
+    majSeance(); dessinerPosition(pA, pente);
     $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(s / 1000);
     const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif';
@@ -1282,7 +1435,7 @@ try {
 try { await installer(pointsDepart); } catch (e) { souci = e.message; await installer(circuitDemo(), false); }
 if (souci) message(souci + ' Je lance un circuit de démonstration : utilise « Importer GPX » pour charger le tien.', 9000);
 redimensionner(); $('chargement').hidden = true; requestAnimationFrame(image);
-window.simu = { etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
