@@ -1969,9 +1969,9 @@ const son = (() => {
   }
   const reveiller = () => { if (mode === 'muet') return; try { creer(); if (ctx && ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume().catch(() => {}); } catch (e) { console.warn('Son indisponible :', e.message); ctx = N = null; } };
   addEventListener('pointerup', reveiller); addEventListener('keydown', reveiller);   // Chrome n'autorise le son qu'après un appui
-  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.visibilityState === 'hidden') { annuler(); ctx.suspend().catch(() => {}); } else reveiller(); });
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.visibilityState === 'hidden') { taire(); annuler(); ctx.suspend().catch(() => {}); } else reveiller(); });
   const etiquette = () => { $('bSon').replaceChildren(MODES[mode][0], Object.assign(document.createElement('small'), { textContent: MODES[mode][1] })); };
-  $('bSon').onclick = () => { const K = Object.keys(MODES); mode = K[(K.indexOf(mode) + 1) % 3]; memoire.ecrire('son', mode); etiquette(); reveiller(); if (mode === 'muet') { annuler(); ctx?.suspend().catch(() => {}); } else if (mode === 'bips' && ctx) { regler(true); note(880, ctx.currentTime + .05, .13, .22); } message({ tout: 'Son : ambiance et bips.', bips: 'Son : seulement les bips de la séance.', muet: 'Son coupé.' }[mode], 2200); };
+  $('bSon').onclick = () => { const K = Object.keys(MODES); mode = K[(K.indexOf(mode) + 1) % 3]; memoire.ecrire('son', mode); etiquette(); reveiller(); if (mode !== 'tout') taire(); if (mode === 'muet') { annuler(); ctx?.suspend().catch(() => {}); } else if (mode === 'bips' && ctx) { regler(true); note(880, ctx.currentTime + .05, .13, .22); } message({ tout: 'Son : ambiance et bips.', bips: 'Son : seulement les bips de la séance.', muet: 'Son coupé.' }[mode], 2200); };
   etiquette();
   const actif = () => ctx && N && mode !== 'muet';
 
@@ -2002,7 +2002,7 @@ const son = (() => {
   function oiseau() {   // petite phrase sifflée, différente à chaque fois
     const g = gain(1), loin = alea(.25, 1), f0 = alea(2600, 4700), n = 2 + Math.floor(alea(0, 5)), motif = Math.floor(alea(0, 3)); placer(g, alea(-.9, .9)); let t = ctx.currentTime + .05;
     for (let i = 0; i < n; i++) {
-      const o = ctx.createOscillator(), e = gain(0), l = motif === 2 ? .05 : alea(.07, .16), f = motif === 1 ? f0 * (i % 2 ? .8 : 1) : f0 * alea(.92, 1.1), v = .13 * loin * VOLUME.oiseaux; o.type = 'sine';
+      const o = ctx.createOscillator(), e = gain(0), l = motif === 2 ? .05 : alea(.07, .16), f = motif === 1 ? f0 * (i % 2 ? .8 : 1) : f0 * alea(.92, 1.1), v = .07 * loin * VOLUME.oiseaux; o.type = 'sine';
       o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (motif === 1 ? .97 : alea(.72, 1.35)), t + l); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + l * .3); e.gain.linearRampToValueAtTime(0, t + l);
       o.connect(e).connect(g); o.start(t); o.stop(t + l + .02); t += l + (motif === 2 ? .035 : alea(.03, .13));
     }
@@ -2018,18 +2018,43 @@ const son = (() => {
       t += 1.15 + alea(-.03, .03);
     }
   }
-  function encourager(n, cote) {   // « allez ! », applaudissements, clarine
-    if (!actif() || ctx.state !== 'running' || mode !== 'tout') return; const g = gain(0), t0 = ctx.currentTime, v = 1.9 * VOLUME.public * Math.min(1, .45 + n * .12); placer(g, cote); g.gain.setValueAtTime(.15 * v, t0); g.gain.linearRampToValueAtTime(v, t0 + 2.6); g.gain.setValueAtTime(v, t0 + 4); g.gain.linearRampToValueAtTime(0, t0 + 7.5);
-    const claps = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = claps.getChannelData(0); for (let p = 0; p < Math.max(2, n); p++) { const pas = alea(.2, .29), dec = alea(0, .3), f = alea(.6, 1); for (let t = dec; t < 1.95; t += pas * alea(.93, 1.07)) { const a = Math.floor(t * ctx.sampleRate); for (let i = 0; i < 900 && a + i < d.length; i++) d[a + i] += (Math.random() * 2 - 1) * f * Math.exp(-i / 150) * .5; } }
-    const c = ctx.createBufferSource(); c.buffer = claps; c.loop = true; c.connect(filtre('bandpass', 1500, .8)).connect(gain(.55)).connect(g); c.start(t0); c.stop(t0 + 7.6);
-    const voix = (t, f0, fort) => {   // deux syllabes : « a » puis « lé », obtenues en déplaçant trois formants
-      const o = ctx.createOscillator(), e = gain(0); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.12, t + .14); o.frequency.linearRampToValueAtTime(f0 * 1.45, t + .26); o.frequency.linearRampToValueAtTime(f0 * 1.05, t + .62); const k = f0 > 190 ? 1.16 : 1;
-      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(fort, t + .03); e.gain.setValueAtTime(fort, t + .13); e.gain.linearRampToValueAtTime(fort * .3, t + .18); e.gain.linearRampToValueAtTime(fort, t + .25); e.gain.setValueAtTime(fort, t + .45); e.gain.linearRampToValueAtTime(0, t + .66);
-      for (const [a, l, b, q, v] of [[760, 360, 430, 7, 1], [1300, 1500, 2050, 9, .7], [2550, 2600, 2750, 10, .35]]) { const f = filtre('bandpass', a * k, q); f.frequency.setValueAtTime(a * k, t + .12); f.frequency.linearRampToValueAtTime(l * k, t + .18); f.frequency.linearRampToValueAtTime(b * k, t + .27); o.connect(f).connect(gain(v)).connect(e); }
-      e.connect(g); o.start(t); o.stop(t + .7);
-    };
-    for (let i = 0; i < Math.min(5, n); i++) { const f0 = Math.random() < .5 ? alea(120, 165) : alea(215, 300); for (let t = t0 + alea(.1, .9); t < t0 + 5.6; t += alea(.8, 1.5)) voix(t, f0 * alea(.96, 1.05), .3); }
-    if (n > 2) for (let t = t0 + .3; t < t0 + 6; t += .23 * alea(.95, 1.06)) for (const [f, a] of [[1180, .05], [1765, .035], [2590, .018]]) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = f; e.gain.setValueAtTime(a, t); e.gain.exponentialRampToValueAtTime(.0005, t + .2); o.connect(e).connect(g); o.start(t); o.stop(t + .21); }
+  // Encouragements : phrases dites par la voix française de la tablette, jamais deux fois de suite la même
+  const PHRASES = {
+    toujours: ['Allez, allez, allez !', 'Allez Voiron !', 'Bravo !', 'Vas-y !', 'Courage !', 'Super, continue !', 'Allez champion !', 'C’est bien, ça !', 'Ouais, bravo !', 'Allez, lâche rien !', 'Bien joué !', 'Allez l’U.C. Voiron !', 'Magnifique !', 'Hop hop hop !', 'On est avec toi !'],
+    montee: ['Allez, ça monte !', 'Encore un effort !', 'Tiens bon !', 'Relance, relance !', 'Le sommet est tout près !', 'Appuie, appuie !', 'Ça passe, ça passe !'],
+    vite: ['Oh là là, quelle allure !', 'Il est rapide, lui !', 'Quelle vitesse !', 'Fonce !', 'Waouh !'],
+    meteo: ['Bravo, avec ce temps !', 'Quel courage, par ce temps !'], nuit: ['Même la nuit, bravo !', 'Bonne route !'],
+  };
+  let dites = [], voix = []; const lireVoix = () => { try { voix = speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)); const f = voix.filter(v => /FR$/i.test(v.lang)); if (f.length) voix = f; } catch { voix = []; } }; if ('speechSynthesis' in window) { lireVoix(); speechSynthesis.addEventListener?.('voiceschanged', lireVoix); }
+  function parler(nb) {
+    if (!('speechSynthesis' in window)) return; if (!voix.length) lireVoix(); if (!voix.length || speechSynthesis.speaking) return;
+    const E = meteo.etat, pente = parcours.pente[Math.floor((etat.metres % parcours.L) / parcours.pas) % parcours.N], L = [...PHRASES.toujours]; if (pente > .035) L.push(...PHRASES.montee, ...PHRASES.montee); else if (etat.vitesse > 9.7) L.push(...PHRASES.vite, ...PHRASES.vite); if (E.pluie > .3 || E.neige > .3) L.push(...PHRASES.meteo, ...PHRASES.meteo); if (heures.nuit > .6) L.push(...PHRASES.nuit, ...PHRASES.nuit);
+    for (let i = 0; i < nb; i++) {
+      const R = L.filter(p => !dites.includes(p)), p = R[Math.random() * R.length | 0]; dites.push(p); if (dites.length > 10) dites.shift();
+      const u = new SpeechSynthesisUtterance(p); u.voice = voix[Math.random() * voix.length | 0]; u.lang = u.voice.lang; u.pitch = alea(.8, 1.35); u.rate = alea(1.02, 1.22); u.volume = Math.min(1, alea(.65, .9) * VOLUME.public); speechSynthesis.speak(u);
+    }
+  }
+  const taire = () => { try { window.speechSynthesis?.cancel(); } catch { /* rien à couper */ } };
+  function applaudir(t0, n, duree, v) {   // chaque personne a son rythme, sa place et son timbre
+    const sr = ctx.sampleRate, b = ctx.createBuffer(2, Math.ceil(sr * duree), sr), G = b.getChannelData(0), D = b.getChannelData(1);
+    for (let p = 0; p < n; p++) {
+      const pas = alea(.17, .27), debut = alea(0, .5), fin = duree - alea(.3, 1.6), place = alea(.2, .8), f1 = alea(850, 1500), amorti = alea(95, 190), force = alea(.5, 1);
+      for (let t = debut; t < fin; t += pas * alea(.9, 1.1)) {
+        const a = Math.floor(t * sr), k = force * alea(.65, 1) * Math.min(1, (fin - t) / .8), ph = alea(0, 6), w = 6.2832 * f1 * alea(.93, 1.07) / sr; let y = 0;
+        for (let i = 0; i < 1100 && a + i < G.length; i++) { y += .55 * ((Math.random() * 2 - 1) - y); const e = Math.exp(-i / amorti) + .16 * Math.exp(-i / 420), x = k * e * Math.min(1, i / 8) * (y * .85 + .3 * Math.sin(w * i + ph) * Math.exp(-i / 120)); G[a + i] += x * (1 - place); D[a + i] += x * place; }
+      }
+    }
+    const c = ctx.createBufferSource(), g = gain(v); c.buffer = b; c.connect(filtre('highpass', 420, .5)).connect(filtre('lowpass', 6500, .5)).connect(g); g.connect(N.ambiance); c.start(t0);
+  }
+  function siffler(t, v, cote) {   // sifflet avec les doigts
+    const o = ctx.createOscillator(), e = gain(0), f = alea(1900, 2400); o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.45, t + .13); o.frequency.setValueAtTime(f * 1.45, t + .2); o.frequency.linearRampToValueAtTime(f * .85, t + .5);
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + .04); e.gain.setValueAtTime(v, t + .3); e.gain.linearRampToValueAtTime(0, t + .52); o.connect(e); placer(e, cote); o.start(t); o.stop(t + .55);
+  }
+  function encourager(n, cote) {
+    if (!actif() || ctx.state !== 'running' || mode !== 'tout' || !(VOLUME.public > 0)) return; const t = ctx.currentTime + .05, v = VOLUME.public, duree = alea(5, 7.5);
+    applaudir(t, Math.max(3, Math.min(9, n + 2)), duree, .62 * v); if (n > 2 && Math.random() < .45) siffler(t + alea(1, 4), .05 * v, cote);
+    if (n > 3 && Math.random() < .35) for (let q = t + .3; q < t + 4.5; q += .23 * alea(.95, 1.06)) for (const [f, a] of [[1180, .035], [1765, .024], [2590, .012]]) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = f; e.gain.setValueAtTime(a * v, q); e.gain.exponentialRampToValueAtTime(.0005, q + .2); o.connect(e); placer(e, cote); o.start(q); o.stop(q + .21); }
+    if (Math.random() < .8) parler(n > 2 && Math.random() < .55 ? 2 : 1);   // parfois, ils applaudissent seulement
   }
   function distanceLac(x, z) {
     if (!monde.lacs?.length) { if (monde.geo) return 1e9; const { A, B, rayon } = monde.lac, a = B[0] - A[0], b = B[1] - A[1], t = borne(((x - A[0]) * a + (z - A[1]) * b) / (a * a + b * b), 0, 1); return Math.hypot(A[0] + a * t - x, A[1] + b * t - z) - rayon; }
@@ -2042,7 +2067,7 @@ const son = (() => {
     const avant = dernierS; dernierS = s; if (mode !== 'tout') return;
     if (avant !== null && s > avant && s - avant < 25 && t - tCloche > 45000) for (const q of panneaux.liste) if (q.genre === 'entree') { const a = ((q.s - avant) % parcours.L + parcours.L) % parcours.L; if (a > 0 && a <= s - avant) { tCloche = t; cloches(); break; } }
     const E = meteo.etat, douce = E.saison === 'printemps' ? 1 : E.saison === 'ete' ? .75 : E.saison === 'automne' ? .25 : 0;
-    if (heures.nuit > .6) { if ((tOiseau -= dt) < 0) { tOiseau = alea(.7, 2.2); if (douce > .5 && E.pluie < .15 && E.vent < 8) grillon(); } } else if ((tOiseau -= dt) < 0) { tOiseau = alea(1.5, 7) / Math.max(.2, douce) * (heures.or > .5 ? .5 : 1); if (douce && E.pluie < .15 && E.neige < .1 && E.sol < .3 && E.vent < 8) oiseau(); }
+    if (heures.nuit > .6) { if ((tOiseau -= dt) < 0) { tOiseau = alea(3, 9); if (douce > .5 && E.pluie < .15 && E.vent < 8) grillon(); } } else if ((tOiseau -= dt) < 0) { tOiseau = alea(14, 40) / Math.max(.3, douce) * (heures.or > .5 ? .6 : 1); if (douce && E.pluie < .15 && E.neige < .1 && E.sol < .3 && E.vent < 8) oiseau(); }
     if (t - tReglage < 100) return; tReglage = t;
     const c = ctx.currentTime, v = etat.vitesse, air = borne(v + meteo.face, 0, 22), va = (p, x, d = .18) => p.setTargetAtTime(x, c, d), souffle = .8 + .2 * Math.sin(t / 1300) * Math.sin(t / 3100 + 1), raf = Math.max(0, .55 + .45 * Math.sin(t / 2300) * Math.sin(t / 5900));
     if (t - tLac > 900) { tLac = t; const d = distanceLac(avatar.position.x, avatar.position.z); presLac = borne(1 - Math.max(0, d) / 130, 0, 1) ** 1.5; }
@@ -2059,7 +2084,7 @@ const son = (() => {
     va(N.roue.g, cad < 5 && v > .6 ? Math.min(1, .45 + v / 16) * .75 * VOLUME.roueLibre : 0, cad < 5 ? .05 : .03); N.roue.o.playbackRate.setTargetAtTime(borne(v / 2.1, .15, 9), c, .08);
   }
   // Dans le menu, l'ambiance s'arrête
-  new MutationObserver(() => { if (N && !$('accueil').hidden) { regler(true); } }).observe($('accueil'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { if (N && !$('accueil').hidden) { taire(); regler(true); } }).observe($('accueil'), { attributes: true, attributeFilter: ['hidden'] });
   return { suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager };
 })();
 
@@ -2312,7 +2337,7 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v19';
+const VERSION = 'v20';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
