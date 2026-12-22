@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0f2430">
 <title>Boucle de Paladru : simulateur vélo</title>
-  <link rel="manifest" href="manifest.json">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+
 <style>
   :root {
     --panneau: rgba(12, 30, 40, .84);
@@ -44,6 +47,22 @@
   .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--trait); }
   .mesure { font-size: 27px; line-height: 1.1; white-space: nowrap; }
 
+  .coeur { display: block; width: 100%; height: 104px; }
+  #coeur { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--trait); height: 112px; }
+  .sortie .coeur { grid-column: 1 / -1; height: 96px; }
+  #bilan .coeur { width: min(640px, 88vw); height: 140px; margin: 4px 0 10px; }
+  .coeur[hidden] { display: none; }
+
+  #bPhoto { position: fixed; right: 330px; bottom: 206px; width: 58px; height: 58px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--panneau); }
+  #bHeure { position: fixed; right: 398px; bottom: 206px; height: 58px; min-width: 78px; border-radius: 29px; background: var(--panneau); font-size: 21px; }
+  #bPhoto svg { width: 28px; height: 28px; }
+  #eclair { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; } #eclair.flash { animation: flash .5s ease-out; }
+  @keyframes flash { from { opacity: .85; } to { opacity: 0; } }
+  #album { position: fixed; inset: 0; z-index: 60; background: #0c1c25; display: flex; flex-direction: column; gap: 12px; padding: 14px; } #album[hidden] { display: none; }
+  #album img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } #album p { flex: 1; display: grid; place-items: center; color: var(--doux); text-align: center; } #album [hidden] { display: none; }
+  #album .barre { display: flex; gap: 10px; justify-content: center; align-items: center; } #album .barre span { min-width: 74px; text-align: center; } #albPartager { background: var(--accent); color: #1d2a10; }
+  @media (max-width: 1000px) { #bPhoto { right: 296px; bottom: 176px; width: 50px; height: 50px; } #bHeure { right: 354px; bottom: 176px; height: 50px; min-width: 70px; font-size: 19px; } }
+
   /* En haut au centre : bloc en cours */
   #seance { top: 10px; left: 236px; right: 236px; max-width: 620px; margin: 0 auto; }
   #ligneBloc { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -67,6 +86,7 @@
   #appareils button small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); }
   .choix { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 2px; font-size: 14px; color: var(--doux); }
   .choix select { min-height: 44px; width: 100%; font: inherit; font-size: 15px; font-weight: 500; color: var(--texte); background: #21404e; border: 1px solid var(--trait); border-radius: 10px; padding: 0 8px; }
+  #appareils button#vue:not(.ble) { font-size: 12px; line-height: 1.1; }
   #appareils button:not(.ble) { font-size: 13px; padding: 0 4px; min-height: 44px; }
 
   /* En bas */
@@ -152,6 +172,9 @@
     #mesures, #appareils { width: 196px; }
     #seance { left: 214px; right: 214px; }
   }
+  @media (max-height: 640px) { #capteurs .ble { min-height: 42px; } #capteurs { gap: 5px; } .choix { margin-top: 0; } .choix select { min-height: 38px; } }
+  #credits { max-width: calc(100vw - 640px); }
+  @media (max-width: 1000px) { #credits { max-width: calc(100vw - 612px); } }
 </style>
 </head>
 <body>
@@ -166,6 +189,7 @@
     <div class="mesure num"><span id="vVitesse">0,0</span><small>km/h</small></div>
     <div class="mesure num"><span id="vDistance">0,0</span><small>km</small></div>
   </div>
+  <canvas id="coeur" class="coeur" hidden role="img" aria-label="Évolution de mes pulsations pendant la sortie"></canvas>
 </section>
 
 <section class="panneau" id="seance" aria-label="Entraînement">
@@ -182,15 +206,23 @@
   <button class="ble" id="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
   <button id="menu">Menu</button>
-  <button id="pleinEcran">Plein écran</button>
+  <button id="bCamera" aria-label="Changer de caméra"></button>
+  <button id="pleinEcran" hidden>Plein écran</button>
   <button id="bSaison" aria-label="Changer de saison"></button>
   <button id="bMeteo" aria-label="Changer la météo"></button>
-  <button id="vue" style="grid-column:1/-1">Vue</button>
+  <button id="vue">Vue</button>
+  <button id="bSon" aria-label="Changer le son"></button>
 </section>
 
 <section class="panneau" id="carte" aria-label="Mini-carte"><canvas></canvas></section>
 <div id="credits" hidden>Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð</div>
 <section class="panneau" id="profil" aria-label="Profil d'altitude : touche pour te déplacer sur la boucle"><canvas></canvas></section>
+
+<button id="bPhoto" aria-label="Prendre une photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+<button id="bHeure" class="num" aria-label="Changer l'heure du jour">12:00</button>
+<div id="eclair"></div>
+<section id="album" aria-label="Mes photos" hidden><p id="albVide">Aucune photo pour le moment. Touche l’appareil photo pendant que tu roules.</p><img id="albImage" alt="Photo de ma sortie">
+  <div class="barre"><button id="albAvant" aria-label="Photo précédente">◀</button><span id="albNum"></span><button id="albApres" aria-label="Photo suivante">▶</button><button id="albPartager">Partager</button><button id="albGarder">Enregistrer</button><button id="albSuppr">Supprimer</button><button id="albFermer">Fermer</button></div></section>
 
 <section class="panneau" id="simulation">
   <label for="curseur">Simulation Watts<br><span id="infoSimu" style="color:var(--doux)">0 à 400 W</span></label>
@@ -216,7 +248,7 @@
 </section>
 
 <main id="accueil" hidden>
-  <header><h1>Ma sortie du jour</h1><div style="display:flex;gap:8px"><button id="voirSorties">Mes sorties</button><button id="pleinEcran2">Plein écran</button></div></header>
+  <header><h1>Ma sortie du jour</h1><div style="display:flex;gap:8px"><button id="voirPhotos">Mes photos</button><button id="voirSorties">Mes sorties</button><button id="pleinEcran2">Plein écran</button></div></header>
   <div id="colonnes">
     <section id="capteurs" aria-label="Capteurs">
       <h2>Capteurs</h2>
@@ -224,6 +256,7 @@
       <button class="ble" data-ble="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
       <button class="ble" data-ble="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
       <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
+      <label class="choix">Heure<select id="sHeure"></select></label>
       <label class="choix">Saison<select id="sSaison"></select></label>
       <label class="choix">Météo<select id="sMeteo"></select></label>
     </section>
@@ -243,7 +276,8 @@
 <div class="plein" id="bilan" hidden>
   <h2>Séance terminée</h2>
   <dl class="num" id="bilanChiffres"></dl>
-  <div style="display:flex;gap:12px"><button id="bilanFit">Fichier Garmin (.fit)</button><button id="fermerBilan" style="background:#21404e;color:var(--texte)">Continuer à rouler</button><button id="bilanMenu" style="background:#21404e;color:var(--texte)">Retour au menu</button></div>
+  <canvas id="bilanCoeur" class="coeur" hidden role="img" aria-label="Évolution de mes pulsations"></canvas>
+  <div style="display:flex;gap:12px"><button id="bilanFit">Fichier Garmin (.fit)</button><button id="bilanPhotos" style="background:#21404e;color:var(--texte)">Mes photos</button><button id="fermerBilan" style="background:#21404e;color:var(--texte)">Continuer à rouler</button><button id="bilanMenu" style="background:#21404e;color:var(--texte)">Retour au menu</button></div>
 </div>
 <div class="plein" id="chargement">Préparation du parcours…</div>
 <div class="plein" id="tourner">Tourne la tablette en mode paysage pour rouler.</div>
@@ -257,7 +291,7 @@ const POIDS_CYCLISTE = 70;      // en kg, sert au calcul de la vitesse
 const POIDS_VELO = 8;           // en kg
 // Couleurs du cycliste et du vélo (codes couleur : cherche « color picker » sur Internet)
 const TENUE = {
-  maillotHaut: '#5fb4e8', maillotBas: '#123a7a', bande: '#ffffff', cuissard: '#0d1a33', casque: '#f4f6f8', casqueTouche: '#1d5fb0',
+  maillotHaut: '#88c665', maillotMilieu: '#506b34', maillotBas: '#040703', club: 'U.C. VOIRON', bordGauche: '#ffd706', bordDroit: '#004b82', cuissard: '#0a0315', casque: '#f4f6f8', casqueTouche: '#88c665',   // tenue de l'UC Voiron
   chaussettes: '#ffffff', chaussures: '#f2f3f5', peau: '#c98f6b', velo: '#15181d', veloTouche: '#3f8fd2',
 };
 const WATTS_EN_PAUSE = 50;      // puissance demandée au Kickr en pause et à la fin
@@ -533,13 +567,14 @@ const HORIZON = new THREE.Color('#d3e4ea');
 scene.fog = new THREE.Fog(HORIZON, 500, 7500);
 const voute = new THREE.HemisphereLight('#dcebff', '#75805a', 1.3); scene.add(voute);
 const soleil = new THREE.DirectionalLight('#fff0d2', 3.1);
-const VERS_SOLEIL = new THREE.Vector3(-.6, .75, .45).normalize();
+const VERS_SOLEIL = new THREE.Vector3(-.6, .75, .45).normalize(), SOLEIL_JOUR = VERS_SOLEIL.clone();
 soleil.position.copy(VERS_SOLEIL); scene.add(soleil, soleil.target);
 // Ombres portées : une zone de 150 m qui accompagne le cycliste
 rendu.shadowMap.enabled = true; rendu.shadowMap.type = THREE.PCFSoftShadowMap; rendu.shadowMap.autoUpdate = false;
 soleil.castShadow = true; soleil.shadow.mapSize.set(2048, 2048); soleil.shadow.bias = -.0006; soleil.shadow.normalBias = .06; soleil.shadow.intensity = .85;
 Object.assign(soleil.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 420 });
 const axeA = new THREE.Vector3(0, 1, 0).cross(VERS_SOLEIL).normalize(), axeB = VERS_SOLEIL.clone().cross(axeA);
+function tournerSoleil(d) { if (VERS_SOLEIL.dot(d) > .99999) return; VERS_SOLEIL.copy(d); axeA.set(0, 1, 0).cross(d).normalize(); axeB.copy(d).cross(axeA); }
 function placerSoleil(x, y, z) {   // avance par pas d'un pixel d'ombre : pas de scintillement
   const P = soleil.target.position.set(x, y, z), e = 150 / 2048, a = Math.round(P.dot(axeA) / e) * e, b = Math.round(P.dot(axeB) / e) * e, c = P.dot(VERS_SOLEIL);
   P.copy(axeA).multiplyScalar(a).addScaledVector(axeB, b).addScaledVector(VERS_SOLEIL, c); soleil.position.copy(P).addScaledVector(VERS_SOLEIL, 200);
@@ -564,7 +599,7 @@ const toile = (l, h, dessin) => { const c = document.createElement('canvas'); c.
 // --- Ciel, nuages et Chartreuse : ils suivent la caméra (toujours au loin)
 const lointain = new THREE.Group(); scene.add(lointain); let majCiel;
 {
-  const g = new THREE.SphereGeometry(20000, 24, 24), p = g.attributes.position, col = [], c = new THREE.Color(), haut = new THREE.Color('#4f9bd3');
+  const g = new THREE.SphereGeometry(20000, 48, 36), p = g.attributes.position, col = [], c = new THREE.Color(), haut = new THREE.Color('#4f9bd3');
   for (let i = 0; i < p.count; i++) { c.copy(HORIZON).lerp(haut, Math.pow(borne(p.getY(i) / 20000 * 1.5, 0, 1), .7)); col.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const ciel = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -577,9 +612,9 @@ const lointain = new THREE.Group(); scene.add(lointain); let majCiel;
     s.position.set(Math.cos(a) * r, 3300 + hasard(i, 7) * 3600, Math.sin(a) * r); s.scale.set(t, t * .42, 1); s.renderOrder = -9; lointain.add(s);
   }
 
-  majCiel = (horizon, zenith, gris) => {
-    const C = g.attributes.color, a = new THREE.Color(); for (let i = 0; i < p.count; i++) { a.copy(horizon).lerp(zenith, Math.pow(borne(p.getY(i) / 20000 * 1.5, 0, 1), .7)); C.setXYZ(i, a.r, a.g, a.b); } C.needsUpdate = true;
-    for (const s of lointain.children) if (s.isSprite) { s.material.color.setScalar(1 - .35 * gris); s.material.opacity = .85 * (1 - lisse(.75, 1, gris)); }
+  majCiel = (horizon, zenith, gris, lueur, versL, forceL, nuages) => {
+    const C = g.attributes.color, a = new THREE.Color(); for (let i = 0; i < p.count; i++) { a.copy(horizon).lerp(zenith, Math.pow(borne(p.getY(i) / 20000 * 1.5, 0, 1), .7)); if (forceL > .01) { const h = p.getY(i) / 20000, d = Math.max(0, (p.getX(i) * versL.x + p.getZ(i) * versL.z) / 20000 / (Math.hypot(versL.x, versL.z) || 1)); a.lerp(lueur, forceL * (.25 + .75 * d * d * d) * Math.exp(-Math.max(0, h) * (5.5 - 2.5 * d))); } C.setXYZ(i, a.r, a.g, a.b); } C.needsUpdate = true;
+    for (const s of lointain.children) if (s.isSprite && !s.userData.astre) { s.material.color.copy(nuages).multiplyScalar(1 - .35 * gris); s.material.opacity = .85 * (1 - lisse(.75, 1, gris)); }
   };
 
   // Massif de la Chartreuse : à l'est (x positif), forêts en bas, falaises claires en haut
@@ -621,8 +656,8 @@ for (const [nom, geo] of [['sapin', geoSapin], ['feuillu', geoFeuillu], ['maison
 }
 
 // --- Saisons et météo dans les matériaux
-const TEMPS = { uNeige: { value: 0 }, uMouille: { value: 0 }, uJour: { value: 1 }, uHerbe: { value: new THREE.Vector3(1, 1, 1) }, uSaison: { value: 0 }, uCiel: { value: new THREE.Color(1, 1, 1) }, uVent: { value: 0 } };
-const TEMPS_GLSL = 'uniform float uNeige, uMouille, uJour, uSaison; uniform vec3 uHerbe, uCiel;\n';
+const TEMPS = { uNeige: { value: 0 }, uMouille: { value: 0 }, uJour: { value: 1 }, uHerbe: { value: new THREE.Vector3(1, 1, 1) }, uSaison: { value: 0 }, uCiel: { value: new THREE.Color(1, 1, 1) }, uVent: { value: 0 }, uLigne: { value: 9e3 }, uLum: { value: new THREE.Color(1, 1, 1) }, uNuit: { value: 0 } };
+const TEMPS_GLSL = 'uniform float uNeige, uMouille, uJour, uSaison, uLigne, uNuit; uniform vec3 uHerbe, uCiel, uLum;\n';
 const SOL_SAISON = `
 { float l = dot(diffuseColor.rgb, vec3(.3, .59, .11)), v = smoothstep(-.01, .035, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
   diffuseColor.rgb = mix(diffuseColor.rgb, uHerbe * l, v * uSaison); diffuseColor.rgb *= 1. - .28 * uMouille;
@@ -775,11 +810,30 @@ const matSolLoin = new THREE.MeshLambertMaterial({ vertexColors: true });
 for (const m of [matSol]) m.onBeforeCompile = s => { Object.assign(s.uniforms, TEMPS); s.fragmentShader = TEMPS_GLSL + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + SOL_SAISON); };
 // Photos IGN un peu ternes : on ravive les couleurs
 const COULEURS = 'float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = max(vec3(0.), mix(vec3(lum), diffuseColor.rgb, 1.35)) * 1.12;';
+const NEIGE_ALTITUDE = '{ float q = smoothstep(uLigne - 100., uLigne + 350., vAlt + 160. * (dot(diffuseColor.rgb, vec3(.33)) - .25)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .89, .95), q * .85); }';
+// La Sure : falaises de calcaire en bancs, alpages, forêt et neige d'altitude
+const ROCHE_GLSL = `uniform sampler2D tPente; uniform vec4 cadreS; uniform vec3 versSoleil;
+float hz(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float br(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hz(i), hz(i + vec2(1., 0.)), f.x), mix(hz(i + vec2(0., 1.)), hz(i + 1.), f.x), f.y); }
+`;
+const ROCHE = `{ vec4 q = texture2D(tPente, (vXZ - cadreS.xy) / cadreS.zw); vec3 n = vec3(q.x * 2. - 1., 0., q.y * 2. - 1.); n.y = sqrt(max(.02, 1. - dot(n, n)));
+  float g = br(vXZ / 70.), g2 = br(vXZ / 23.), G = br(vXZ / 340.), pente = 1. - n.y, l0 = dot(diffuseColor.rgb, vec3(.3, .59, .11)), sat = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+  float clair = smoothstep(.3, .52, l0) * smoothstep(.2, .07, sat), h = vAlt + 60. * G + 22. * g + 8. * g2, haute = smoothstep(1350., 1620., vAlt + 160. * (G - .5));
+  float barre = smoothstep(.56, .64, br(vec2(h / 62., 5.)) + .3 * (G - .5) + .16 * (g - .5)), raide = smoothstep(.27, .4, pente + .1 * (g2 - .5));   // en forêt : barres rocheuses fines et horizontales
+  float roc = clamp(max(raide * mix(barre, .88, haute), clair * mix(.55, 1., haute)), 0., 1.) * smoothstep(700., 950., vAlt + 200. * (g - .5));
+  float banc = br(vec2(h / 24., 3. + vXZ.x / 2600.)), fin = br(vec2(h / 8., 9. + vXZ.y / 900.)), tordu = (vXZ.x - vXZ.y) / 26. + 2.4 * g + 1.5 * g2 + h / 160., coulee = br(vec2(tordu, h / 75.)), vire = smoothstep(.62, .76, br(vec2(h / 33., 21.)) + .35 * (g - .5)) * smoothstep(.7, .4, pente);
+  vec3 pierre = mix(vec3(.55, .54, .52), vec3(.80, .77, .72), banc) * (.86 + .22 * fin) * (.84 + .22 * coulee) * .74; pierre = mix(pierre, vec3(.27, .285, .31), .4 * smoothstep(.55, .85, br(vec2(tordu * .37 + 7., h / 190.)))); pierre = mix(pierre, vec3(.09, .125, .05), vire * .75);
+  vec3 vert = diffuseColor.rgb * (.8 + .4 * g2); vert = mix(vert, vec3(.021, .046, .029) * (.6 + .9 * g2), .6 * smoothstep(.2, .1, l0)); diffuseColor.rgb = mix(vert, pierre, roc);
+  vec3 nb = normalize(n + roc * .5 * vec3(g2 - .5, banc - .5, coulee - .5)); float jourS = max(0., dot(nb, versSoleil)); diffuseColor.rgb *= mix(vec3(.50, .56, .68), vec3(1.0), q.z) * (.56 + .74 * jourS) * mix(vec3(.93, .97, 1.07), vec3(1.07, 1.02, .93), jourS);
+  float neigeA = smoothstep(uLigne - 120., uLigne + 260., vAlt + 190. * (g - .5) + 90. * (g2 - .5) + 260. * (n.y - .8)), tient = smoothstep(.52, .3, pente + .14 * (fin - .5)), foret = smoothstep(.2, .08, l0) * smoothstep(1650., 1350., vAlt); float ng = max(neigeA, uNeige) * mix(.12, 1., tient) * (1. - .55 * foret * (1. - uNeige * .4));
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.62, .70, .84), vec3(.97, .97, .98), .25 + .85 * jourS), clamp(ng, 0., .95)); }`;
 // Cache le relief grossier là où un relief plus précis est affiché
-const trouer = (materiau, zone) => { materiau.onBeforeCompile = s => {
+const ZONE_SURE = { value: new THREE.Vector4(0, 0, 0, 0) };   // là où la Sure détaillée remplace le relief lointain
+const trouer = (materiau, zone, zone2 = { value: new THREE.Vector4() }, roche = null) => { materiau.customProgramCacheKey = () => 'relief' + !!roche; materiau.onBeforeCompile = s => {
+  if (roche) Object.assign(s.uniforms, roche); s.uniforms.zone2 = zone2;
   s.uniforms.zoneFine = zone; Object.assign(s.uniforms, TEMPS);
-  s.vertexShader = 'varying vec2 vXZ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
-  s.fragmentShader = TEMPS_GLSL + 'varying vec2 vXZ;\nuniform vec4 zoneFine;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nif (vXZ.x > zoneFine.x && vXZ.x < zoneFine.z && vXZ.y > zoneFine.y && vXZ.y < zoneFine.w) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n' + COULEURS + SOL_SAISON + '\ndiffuseColor.rgb *= uJour;\n#endif');
+  s.vertexShader = 'varying vec2 vXZ; varying float vAlt;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz; vAlt = position.y;');
+  s.fragmentShader = TEMPS_GLSL + 'varying vec2 vXZ; varying float vAlt;\nuniform vec4 zoneFine, zone2;\n' + (roche ? ROCHE_GLSL : '') + s.fragmentShader.replace('void main() {', 'void main() {\nif (vXZ.x > zoneFine.x && vXZ.x < zoneFine.z && vXZ.y > zoneFine.y && vXZ.y < zoneFine.w) discard;\nif (vXZ.x > zone2.x && vXZ.x < zone2.z && vXZ.y > zone2.y && vXZ.y < zone2.w) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n' + COULEURS + SOL_SAISON + (roche ? ROCHE : NEIGE_ALTITUDE) + '\ndiffuseColor.rgb *= uJour * uLum;\n#endif');
 }; return materiau; };
 trouer(matSolLoin, zoneFine);
 const texVagues = toile(128, 128, x => {
@@ -814,6 +868,10 @@ const texTuiles = toile(256, 256, x => { const h = suiteHasard(62); x.fillStyle 
 const texPierre = toile(256, 256, x => { const h = suiteHasard(63); x.fillStyle = '#b9b2a4'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 14; j++) for (let i = -1; i < 9; ) { const l = .6 + h() * .9, v = 165 + h() * 75 | 0; x.fillStyle = `rgb(${v},${v * .97 | 0},${v * .9 | 0})`; x.beginPath(); x.roundRect(i * 30 + 1.5, j * 18.3 + 1.5, l * 30 - 3, 15.5, 5); x.fill(); i += l; } });
 for (const t of [texCrepi, texTuiles, texPierre]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
 const matBati = [new THREE.MeshLambertMaterial({ map: texCrepi, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texTuiles, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texPierre, vertexColors: true, side: THREE.DoubleSide })];
+// La nuit, une partie des fenêtres s'allume (chaque vitre porte un petit numéro caché dans sa couleur)
+const fenetresAllumees = m => { const avant = m.onBeforeCompile, cle = m.customProgramCacheKey?.() || ''; m.customProgramCacheKey = () => cle + 'fenetre'; m.onBeforeCompile = s => { avant?.call(m, s); s.uniforms.uNuit = TEMPS.uNuit; if (!s.fragmentShader.includes('uNuit')) s.fragmentShader = 'uniform float uNuit;\n' + s.fragmentShader; const v = new THREE.Color('#46525a');
+  s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n{ float n = (vColor.b - ${v.b.toFixed(5)}) / .012; if (abs(vColor.r - ${v.r.toFixed(5)}) + abs(vColor.g - ${v.g.toFixed(5)}) < .0015 && n > .005 && n < 1.05) { float a = step(n, .5) * uNuit, t = fract(n * 9.7); totalEmissiveRadiance += a * mix(vec3(1., .62, .26), vec3(1., .83, .58), t) * (.55 + .5 * fract(n * 23.)); } }`); }; return m; };
+queueMicrotask(() => matBati.forEach(fenetresAllumees));
 avecTemps(matBati[1], 'toit');
 // Forme réelle d'un toit : on cherche le modèle (plat, 1 pan, 2 pans, croupes) qui colle le mieux aux points laser.
 // Un toit = le minimum de quelques plans y = a·u + b·v + c, dans le repère du bâtiment.
@@ -935,7 +993,7 @@ const meteo = (() => {
   };
   let habit = '';
   const changer = () => {   // nouvelle saison : couleurs du sol et des arbres
-    const k = laquelle(); if (k === habit) return; habit = k; const S = SAISONS[k]; TEMPS.uHerbe.value.set(...S.herbe); TEMPS.uSaison.value = S.force; for (const n in foret) foret[n].habit(k === 'hiver'); monde?.repeindre?.();
+    const k = laquelle(); if (k === habit) return; habit = k; const S = SAISONS[k]; TEMPS.uHerbe.value.set(...S.herbe); TEMPS.uSaison.value = S.force; TEMPS.uLigne.value = { hiver: 1050, printemps: 1720, automne: 1850 }[k] || 9e3; for (const n in foret) foret[n].habit(k === 'hiver'); monde?.repeindre?.();
   };
   const regler = (s, m) => {
     if (s) { saison = s; memoire.ecrire('saison', s); } if (m) { mode = m; memoire.ecrire('meteo', m); reste = 0; if (m === 'reelle') { direct = null; demande = 0; } } rapide = 1; changer(); etiquettes();
@@ -966,10 +1024,9 @@ const meteo = (() => {
       const vs = v === 1 ? 1 : 1 - Math.exp(-dt / (rapide > .02 ? 3 : T.neige ? 45 : 90)); E.sol += ((T.neige ? 1 : laquelle() === 'hiver' ? .06 : 0) - E.sol) * vs; E.mouille += (Math.min(1, T.pluie * 1.6) - E.mouille) * (v === 1 ? 1 : vs * 2 > 1 ? 1 : vs * 2);
       TEMPS.uNeige.value = E.sol; TEMPS.uMouille.value = E.mouille; TEMPS.uJour.value = 1 - .36 * E.c; TEMPS.uVent.value = E.vent / 10;
       cap += (Math.sin(performance.now() / 41000) * .012) * dt; const rafale = 1 + .3 * Math.sin(performance.now() / 2300) * Math.sin(performance.now() / 5900); W.set(Math.sin(cap), 0, -Math.cos(cap)).multiplyScalar(E.vent * rafale); face = -(W.x * dx + W.z * dz) * .6;   // au ras du sol, le vent est plus faible
-      soleil.intensity = 3.1 * (1 - .9 * E.c); voute.intensity = 1.3 * (1 + .5 * E.c);
-      const br = lisse(1500, 300, E.vue); HZ.copy(HORIZON).lerp(G1, E.c).lerp(NB, Math.max(br, E.neige * .7)); ZN.copy(BLEU).lerp(G2, E.c).lerp(NB, Math.max(br, E.neige * .55)); TEMPS.uCiel.value.copy(HZ);
-      if (Math.abs(ciel[0] - E.c) + Math.abs(ciel[1] - br) + Math.abs(ciel[2] - E.neige) > .012 || ciel.length < 3) { ciel = [E.c, br, E.neige]; majCiel(HZ, ZN, E.c); }
-      scene.fog.color.copy(HZ); const base = monde.geo ? 62000 : 7500; scene.fog.far = Math.min(base, E.vue); scene.fog.near = E.vue >= base ? (monde.geo ? 900 : 500) : melange(8, 900, lisse(200, 2e4, E.vue)); matEauReelle.color.set('#2f7f86').lerp(G2, E.c * .55);
+      const br = lisse(1500, 300, E.vue); HZ.copy(HORIZON).lerp(G1, E.c).lerp(NB, Math.max(br, E.neige * .7)); ZN.copy(BLEU).lerp(G2, E.c).lerp(NB, Math.max(br, E.neige * .55)); heures.avancer(dt, E, HZ, ZN, laquelle()); TEMPS.uCiel.value.copy(HZ); for (const k in parts) { const u = parts[k].u.couleur; u.base ||= u.value.clone(); u.value.copy(u.base).multiplyScalar(.22 + .78 * heures.jour); }
+      if (Math.abs(ciel[0] - E.c) + Math.abs(ciel[1] - br) + Math.abs(ciel[2] - E.neige) + Math.abs(ciel[3] - heures.elevation) / 30 > .012 || ciel.length < 4) { ciel = [E.c, br, E.neige, heures.elevation]; majCiel(HZ, ZN, E.c, heures.lueur, heures.vers, heures.or * (1 - .75 * E.c), heures.nuages); }
+      scene.fog.color.copy(HZ); const base = monde.geo ? 62000 : 7500; scene.fog.far = Math.min(base, E.vue); scene.fog.near = E.vue >= base ? (monde.geo ? 900 : 500) : melange(8, 900, lisse(200, 2e4, E.vue)); matEauReelle.color.set('#2f7f86').lerp(G2, E.c * .55); matEauReelle.specular.set('#8fb4bd').lerp(heures.lueur, heures.or * .7).multiplyScalar(.3 + .7 * heures.jour);
       VC.set(dx, 0, dz).multiplyScalar(etat.vitesse); TMPV.set(W.x, -9.5, W.z); animer('pluie', E.pluie, TMPV, dt, VC); TMPV.set(W.x * .8, -1.5, W.z * .8); parts.neige.u.agite.value = .5; parts.neige.u.taille.value = innerHeight * rendu.getPixelRatio() * .045; animer('neige', E.neige, TMPV, dt, VC);
       TMPV.set(W.x * .9, -.9, W.z * .9); parts.feuilles.u.agite.value = 1.2; parts.feuilles.u.taille.value = innerHeight * rendu.getPixelRatio() * .085; animer('feuilles', habit === 'automne' ? Math.min(1, .15 + E.vent / 9) : 0, TMPV, dt, VC);
     },
@@ -1041,11 +1098,23 @@ function lidar(p, couche, x0, z0, cote, n, cote2 = cote, n2 = n) {
     if (bons < A.length * .5) throw new Error('pas de LiDAR ici'); return A;
   });
 }
+// La Sure (1920 m) : relief IGN tous les 16 m et photo aérienne, chargés après le départ
+async function chargerSure(p) {
+  const [cx, cz] = p.versXZ(45.3385, 5.697), C = 10400, x0 = cx - C / 2, z0 = cz - C / 2, rien = () => {}; if (Math.hypot(borne(cx, p.x0, p.x1) - cx, borne(cz, p.z0, p.z1) - cz) > 32000) return null;
+  let alt; try {
+    const n = 650, T = 2 ** 17, tour = 40075016.686, mX = x => (x / p.ech + p.X17 / T - .5) * tour, mY = z => (.5 - z / p.ech - p.Y17 / T) * tour;
+    const b = await telecharger(`https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&FORMAT=${encodeURIComponent('image/x-bil;bits=32')}&WIDTH=${n}&HEIGHT=${n}&BBOX=${[mX(x0), mY(z0 + C), mX(x0 + C), mY(z0)].map(v => v.toFixed(2)).join(',')}`, r => r.arrayBuffer());
+    if (b.byteLength !== n * n * 4) throw new Error('réponse illisible'); const A = new Float32Array(b); for (let i = 0; i < A.length; i++) if (!(A[i] > 100 && A[i] < 2300)) { if (!i || !(A[i - 1] > 100)) throw new Error('altitudes manquantes'); A[i] = A[i - 1]; }
+    alt = (x, z) => { const u = borne((x - x0) / C * n - .5, 0, n - 1.001), v = borne((z - z0) / C * n - .5, 0, n - 1.001), i = u | 0, j = v | 0, k = j * n + i; return melange(melange(A[k], A[k + 1], u - i), melange(A[k + n], A[k + n + 1], u - i), v - j); };
+  } catch (e) { console.warn('Relief IGN de la Sure :', e.message); const m = await mosaique(p, 12, x0 - 100, z0 - 100, x0 + C + 100, z0 + C + 100, urlAltitude, rien); if (m.rates) return null; alt = lecteurAltitudes(m); }
+  const photo = await mosaique(p, 14, x0, z0, x0 + C, z0 + C, urlPhoto, rien); if (photo.rates > photo.total / 4) return null;
+  return { alt, photo, x0, z0, C };
+}
 async function chargerRoutes(p) {   // axes et largeurs des routes, le long du parcours seulement
   const C = 1500, vus = new Set(), routes = new Map(), taches = [];
   for (let i = 0; i < p.N; i += 6) for (const [a, b] of [[-30, -30], [30, 30], [-30, 30], [30, -30]]) vus.add(Math.floor((p.X[i] + a) / C) + ',' + Math.floor((p.Z[i] + b) / C));
-  for (const q of vus) { const [i, j] = q.split(',').map(Number); taches.push(bdTopoBrut(p, 'troncon_de_route', 'nature,largeur_de_chaussee', i * C, j * C, (i + 1) * C, (j + 1) * C, 4000)
-    .then(L => { for (const f of L) if (!/escalier/i.test(f.properties.nature || '')) (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((l, k) => routes.set((f.id ?? JSON.stringify(l[0]) + JSON.stringify(l.at(-1))) + '/' + k, { chemin: /sentier|chemin|piste|empierr/i.test(f.properties.nature || ''), ligne: l.map(q => p.versXZ(q[1], q[0])), largeur: +f.properties.largeur_de_chaussee || (/sentier|chemin/i.test(f.properties.nature || '') ? 3 : 4.5) })); }, () => {})); }
+  for (const q of vus) { const [i, j] = q.split(',').map(Number); taches.push(bdTopoBrut(p, 'troncon_de_route', 'nature,largeur_de_chaussee,cpx_numero', i * C, j * C, (i + 1) * C, (j + 1) * C, 4000)
+    .then(L => { for (const f of L) if (!/escalier/i.test(f.properties.nature || '')) (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((l, k) => routes.set((f.id ?? JSON.stringify(l[0]) + JSON.stringify(l.at(-1))) + '/' + k, { numero: f.properties.cpx_numero || '', chemin: /sentier|chemin|piste|empierr/i.test(f.properties.nature || ''), ligne: l.map(q => p.versXZ(q[1], q[0])), largeur: +f.properties.largeur_de_chaussee || (/sentier|chemin/i.test(f.properties.nature || '') ? 3 : 4.5) })); }, () => {})); }
   await Promise.all(taches); return [...routes.values()];
 }
 const dansAnneau = (a, x, z) => { let d = false; for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > z) !== (a[j][1] > z) && x < (a[j][0] - a[i][0]) * (z - a[i][1]) / (a[j][1] - a[i][1]) + a[i][0]) d = !d; return d; };
@@ -1185,16 +1254,36 @@ function construireMonde(p, geo) {
   };
 
   // Relief lointain, en gros morceaux
+  let fini = false, sure = false; const aJeter = [];
   const uvPhoto = m => (x, z) => [(x - m.x) / m.l, (z - m.z) / m.h];
   if (geo) {
     const [a, b, c, d] = geo.zone, nb = 8, cx = (c - a) / nb, cz = (d - b) / nb, cote = Math.max(cx, cz), mat = trouer(new THREE.MeshBasicMaterial({ vertexColors: true, map: geo.tex }), zoneFine);
-    const m = borne(Math.round(cote / 62), 10, 44);
-    for (let j = 0; j * cote < d - b; j++) for (let i = 0; i * cote < c - a; i++) groupe.add(relief(a + i * cote, b + j * cote, cote, m, mat, hauteurSol, uvPhoto(geo.photo)));
-    const x1 = a + Math.ceil((c - a) / cote - 1e-6) * cote, z1 = b + Math.ceil((d - b) / cote - 1e-6) * cote;
+    const m = borne(Math.round(cote / 62), 10, 44), bordNet = (x, z) => { const e = Math.max(x - c, z - d); return hauteurSol(Math.min(x, c), Math.min(z, d)) - (e > 0 ? Math.min(900, e * 3) : 0); };   // rien d'étiré au-delà de la photo
+    for (let j = 0; j * cote < d - b; j++) for (let i = 0; i * cote < c - a; i++) groupe.add(relief(a + i * cote, b + j * cote, cote, m, mat, bordNet, uvPhoto(geo.photo)));
+    const x1 = c, z1 = d;
     if (geo.mntLoin) {   // montagnes : Chartreuse, Vercors, Belledonne...
-      const [mx, mz, F] = geo.loin, k = 2 * F / 8, loin = trouer(new THREE.MeshBasicMaterial({ vertexColors: true, map: geo.texLoin }), { value: new THREE.Vector4(a + 250, b + 250, x1 - 250, z1 - 250) });
+      const [mx, mz, F] = geo.loin, k = 2 * F / 8, loin = trouer(new THREE.MeshBasicMaterial({ vertexColors: true, map: geo.texLoin }), { value: new THREE.Vector4(a + 250, b + 250, x1 - 250, z1 - 250) }, ZONE_SURE);
       const haut = (x, z) => geo.mntLoin(x, z) + decalage - 12 - ((x - mx) ** 2 + (z - mz) ** 2) / 14.6e6;   // courbure de la Terre
       for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) groupe.add(relief(mx - F + i * k, mz - F + j * k, k, 34, loin, haut, uvPhoto(geo.photoLoin)));
+      ZONE_SURE.value.set(0, 0, 0, 0);
+      chargerSure(p).then(async S => {   // la montagne détaillée arrive quelques secondes après le départ
+        if (!S || fini) return; const { x0, z0, C } = S, T = [a + 250, b + 250, x1 - 250, z1 - 250], n = 640, D = new Uint8Array(n * n * 4), pas = C / n, brut = (x, z) => S.alt(x, z) + decalage - 12 - ((x - mx) ** 2 + (z - mz) ** 2) / 14.6e6;
+        const hautS = (x, z) => {   // raccord en douceur avec le relief voisin
+          let h = brut(x, z); const px = borne(x, T[0], T[2]), pz = borne(z, T[1], T[3]), d = Math.hypot(x - px, z - pz); if (d < 900) h += (hauteurSol(px, pz) - brut(px, pz)) * (1 - lisse(0, 900, d));
+          const e = Math.min(x - x0, x0 + C - x, z - z0, z0 + C - z); return e < 600 ? melange(haut(x, z) - 45, h, lisse(0, 600, e)) : h;
+        };
+        const G = new Float32Array(n * n); for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) G[j * n + i] = S.alt(x0 + (i + .5) * pas, z0 + (j + .5) * pas); if (j % 80 === 79) await attendre(0); }
+        const lu = (i, j) => G[borne(j, 0, n - 1) * n + borne(i, 0, n - 1)], [sx, sy, sz] = SOLEIL_JOUR.toArray(), sh = Math.hypot(sx, sz);
+        for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) {
+          const k = (j * n + i) * 4, u = lu(i - 1, j) - lu(i + 1, j), v = lu(i, j - 1) - lu(i, j + 1), l = Math.hypot(u, 2 * pas, v); let o = 1; for (let q = 2; q < 60; q += q < 14 ? 1 : 3) { const e = lu(Math.round(i + sx / sh * q), Math.round(j + sz / sh * q)) - G[j * n + i] - q * pas * sy / sh; if (e > 0) o = Math.min(o, Math.max(0, 1 - e / 90)); }
+          D[k] = (u / l * .5 + .5) * 255; D[k + 1] = (v / l * .5 + .5) * 255; D[k + 2] = o * 255; D[k + 3] = 255;
+        } if (j % 40 === 39) await attendre(0); }
+        if (fini) return; const tP = new THREE.DataTexture(D, n, n); tP.minFilter = THREE.LinearMipmapLinearFilter; tP.magFilter = THREE.LinearFilter; tP.generateMipmaps = true; tP.needsUpdate = true;
+        const tS = new THREE.CanvasTexture(S.photo.c); tS.colorSpace = THREE.SRGBColorSpace; tS.flipY = false; tS.anisotropy = 8;
+        const mS = trouer(new THREE.MeshBasicMaterial({ map: tS }), { value: new THREE.Vector4(...T) }, undefined, { tPente: { value: tP }, cadreS: { value: new THREE.Vector4(x0, z0, C, C) }, versSoleil: { value: VERS_SOLEIL } }), c4 = C / 4, morceaux = [];
+        for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const ax = x0 + i * c4, az = z0 + j * c4; if (ax >= T[0] && ax + c4 <= T[2] && az >= T[1] && az + c4 <= T[3]) continue; let bas = 1e9, ht = 0; for (let q = 0; q < 81; q++) { const h = S.alt(ax + q % 9 / 8 * c4, az + (q / 9 | 0) / 8 * c4); bas = Math.min(bas, h); ht = Math.max(ht, h); } morceaux.push(relief(ax, az, c4, ht - bas > 650 || ht > 1500 ? 66 : 36, mS, hautS, uvPhoto(S.photo))); await attendre(0); }
+        if (fini) { tP.dispose(); tS.dispose(); return; } for (const m of morceaux) groupe.add(m); ZONE_SURE.value.set(x0 + 480, z0 + 480, x0 + C - 480, z0 + C - 480); aJeter.push(tP, tS, mS); sure = true;
+      }).catch(e => console.warn('La Sure en détail :', e.message));
     }
     for (const l of lacs) {   // eau : contour exact du lac
       const V2 = t => t.map(q => new THREE.Vector2(q[0], -q[1])), g = new THREE.ShapeGeometry(new THREE.Shape(V2(l.A)));
@@ -1351,9 +1440,9 @@ function construireMonde(p, geo) {
           for (let e = 0; e < et; e++) for (let w = 0; w < n; w++) {
             const c = (w + .5) / n * l, yb = pied + .95 + e * pas, alea = hasard(cx + w * 13 + i * 5, cz + e * 7), hf = Math.min(1.25, pas - 1.15); if (hf < .5) continue;
             if (!e && i === iG && w === (g * 31 % n | 0)) { plaque(c, pied, .55, 2.12, .03, blanc); plaque(c, pied, .47, 2.05, .05, porte); nb++; continue; } if (alea < .14) continue;
-            plaque(c, yb - .06, .56, hf + .12, .03, blanc); plaque(c, yb, .47, hf, .05, vitre); nb++; if (alea > .3 && l / n > 2.5 && /siden/i.test(usage)) { plaque(c - .8, yb - .03, .23, hf + .06, .07, volet); plaque(c + .8, yb - .03, .23, hf + .06, .07, volet); }
+            plaque(c, yb - .06, .56, hf + .12, .03, blanc); plaque(c, yb, .47, hf, .05, vitre.clone().setRGB(vitre.r, vitre.g, vitre.b + .0002 + ((alea * 7.77 + e * .37) % 1) * .012)); nb++; if (alea > .3 && l / n > 2.5 && /siden/i.test(usage)) { plaque(c - .8, yb - .03, .23, hf + .06, .07, volet); plaque(c + .8, yb - .03, .23, hf + .06, .07, volet); }
           }
-          if (milieu - Hm > 2.3 && l > 5) { plaque(l / 2, Hm + .1, .5, 1.1, .03, blanc); plaque(l / 2, Hm + .16, .42, .98, .05, vitre); }   // lucarne de pignon
+          if (milieu - Hm > 2.3 && l > 5) { plaque(l / 2, Hm + .1, .5, 1.1, .03, blanc); plaque(l / 2, Hm + .16, .42, .98, .05, vitre.clone().setRGB(vitre.r, vitre.g, vitre.b + .0002 + g * .012)); }   // lucarne de pignon
         });
       }
       if (texM === 0 && !bois && !connu && route < 34 && !leger) fiches.push({ id: bat.cleabs, A, sol, h: Math.max(3, Math.min(...parts.map(q => murHaut(q, (q.B[0] + q.B[1]) / 2, q.B[2] + .3))) - sol), de: debuts[0], a: posees[0], mur: mur.clone() });
@@ -1590,7 +1679,7 @@ function construireMonde(p, geo) {
   scene.fog.near = geo ? 900 : 500; scene.fog.far = geo ? 62000 : 7500; camera.far = geo ? 90000 : 24000; camera.updateProjectionMatrix();
   scene.add(groupe);
   for (const k in foule) foule[k].visible = !geo; for (const k in foret) foret[k].pres.count = foret[k].loin.count = 0; herbes.count = 0;
-  return { repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, tuiles, pave, detruire() { for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
+  return { repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, lacs, tuiles, pave, get sure() { return sure; }, detruire() { fini = true; for (const o of aJeter) o.dispose(); for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
 }
 
 /* =====================================================================
@@ -1618,17 +1707,24 @@ function volume(sections, materiau) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   return poser(geo, materiau);
 }
-const mPeau = mat(TENUE.peau, .6), mCuissard = mat(TENUE.cuissard, .62), mHaut = mat(TENUE.maillotHaut, .75), mBande = mat(TENUE.bande, .7), mChaussette = mat(TENUE.chaussettes, .9), mChaussure = mat(TENUE.chaussures, .3);
+const mPeau = mat(TENUE.peau, .6), mCuissard = mat(TENUE.cuissard, .62), mHaut = mat(TENUE.maillotHaut, .75), mChaussette = mat(TENUE.chaussettes, .9), mChaussure = mat(TENUE.chaussures, .3);
 const mCadre = mat(TENUE.velo, .28, { metalness: .25 }), mTouche = mat(TENUE.veloTouche, .3), mNoir = mat('#17191c', .7), mPneu = mat('#1b1c1e', .95), mMetal = mat('#9aa1a7', .3, { metalness: .6 }), mCasque = mat(TENUE.casque, .3), mCasque2 = mat(TENUE.casqueTouche, .3);
-// Maillot : dégradé, bandes fines, poches du dos, coutures et plis du tissu
-const texMaillot = toile(1024, 1024, x => {
-  const d = x.createLinearGradient(0, 1024, 0, 0); d.addColorStop(0, TENUE.maillotBas); d.addColorStop(.38, TENUE.maillotBas); d.addColorStop(.85, TENUE.maillotHaut); d.addColorStop(1, TENUE.maillotHaut); x.fillStyle = d; x.fillRect(0, 0, 1024, 1024);
-  x.strokeStyle = TENUE.bande; x.lineCap = 'round'; for (const [y, e] of [[470, 16], [508, 7], [532, 4]]) { x.lineWidth = e; x.beginPath(); x.moveTo(0, y + 90); x.quadraticCurveTo(512, y - 120, 1024, y + 90); x.stroke(); }
-  x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 3; x.strokeRect(330, 690, 364, 190); for (const k of [451, 573]) { x.beginPath(); x.moveTo(k, 690); x.lineTo(k, 880); x.stroke(); }
-  x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(330, 684, 364, 8);
-  x.lineWidth = 2; for (const k of [230, 794]) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 1024); x.stroke(); }
-  for (let i = 0; i < 46; i++) { const a = hasard(i, 61) * 1024, b = 120 + hasard(i, 62) * 780, l = 50 + hasard(i, 63) * 130; x.strokeStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.09)'; x.lineWidth = 7 + hasard(i, 64) * 12; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l / 2, b + 24 * (hasard(i, 65) - .5), a + l, b + 30 * (hasard(i, 66) - .5)); x.stroke(); }
+// Tenue du club : dégradé vert vers noir, nom sur les côtés et dans le dos, un bord bleu et un bord jaune
+const ecrireClub = (x, texte, cx, cy, long, haut, angle, serre = 1) => {   // texte blanc de longueur et hauteur données (serre : corrige l'étirement de la toile)
+  x.save(); x.translate(cx, cy); x.scale(serre, 1); x.rotate(angle); x.font = '800 100px "Roboto Condensed", "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff';
+  x.scale(long / x.measureText(texte).width, haut / 72); x.fillText(texte, 0, 4); x.restore();
+};
+const texMaillot = toile(1024, 1024, x => {   // le dos est au milieu de la toile, le ventre sur les deux bords
+  const d = x.createLinearGradient(0, 1024, 0, 0); d.addColorStop(0, TENUE.maillotBas); d.addColorStop(.17, TENUE.maillotBas); d.addColorStop(.36, TENUE.maillotMilieu); d.addColorStop(.56, TENUE.maillotHaut); d.addColorStop(1, TENUE.maillotHaut); x.fillStyle = d; x.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 46; i++) { const a = hasard(i, 61) * 1024, b = 120 + hasard(i, 62) * 780, l = 50 + hasard(i, 63) * 130; x.strokeStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; x.lineWidth = 7 + hasard(i, 64) * 12; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l / 2, b + 24 * (hasard(i, 65) - .5), a + l, b + 30 * (hasard(i, 66) - .5)); x.stroke(); }
+  x.strokeStyle = 'rgba(0,0,0,.55)'; x.lineWidth = 3; for (const k of [205, 307, 717, 819]) { x.beginPath(); x.moveTo(k, 1024); x.lineTo(k, 330); x.stroke(); }   // panneaux des côtés
+  x.strokeStyle = 'rgba(255,255,255,.16)'; x.strokeRect(345, 730, 334, 170); for (const k of [456, 568]) { x.beginPath(); x.moveTo(k, 730); x.lineTo(k, 900); x.stroke(); }   // poches
+  ecrireClub(x, TENUE.club, 256, 560, 430, 84, Math.PI / 2, .65); ecrireClub(x, TENUE.club, 768, 560, 430, 84, -Math.PI / 2, .65);
+  const [petit, grand] = [TENUE.club.split(' ')[0], TENUE.club.split(' ').slice(1).join(' ')]; ecrireClub(x, petit, 512, 300, 90, 46, 0); ecrireClub(x, grand, 512, 385, 262, 78, 0);
+  x.fillStyle = '#101014'; x.fillRect(0, 0, 1024, 46); x.fillRect(0, 0, 7, 1024); x.fillRect(1017, 0, 7, 1024);   // col et fermeture
 });
+const mCuisse = mat('#ffffff', .62, { map: toile(1024, 640, x => { x.fillStyle = TENUE.cuissard; x.fillRect(0, 0, 1024, 640); for (const k of [256, 768]) ecrireClub(x, TENUE.club, k, 290, 350, 74, -Math.PI / 2, 1.05); }) });
+const mBord = { 1: mat(TENUE.bordGauche, .7), [-1]: mat(TENUE.bordDroit, .7) }, mBordCuisse = { 1: mBord[-1], [-1]: mBord[1] };   // comme sur la vraie tenue : bras et jambe opposés
 
 // --- Vélo de course aéro
 const PEDALIER = V(0, .275, -.07), SELLE = V(0, .985, -.275), ROUE_AR = V(0, .34, -.49), ROUE_AV = V(0, .34, .5), TIGE = V(0, .78, -.225), DIR_H = V(0, .87, .335), DIR_B = V(0, .73, .375);
@@ -1664,16 +1760,27 @@ for (const c of [-1, 1]) {
   boule(.1, mCuissard, V(c * .072, .99, -.3), .95, 1, .98);
   const ep = V(c * .158, 1.365, .185), co = V(c * .222, 1.155, .3), ma = V(c * .2, 1.022, .5);
   boule(.0655, mHaut, ep.clone().add(V(-c * .008, -.004, 0)), 1, .92, 1.08);
-  relier(membre([[0, .066], [.35, .06], [.8, .05], [1, .046]], mHaut), ep, ep.clone().lerp(co, .78)); tube(.0475, mBande, ep.clone().lerp(co, .74), ep.clone().lerp(co, .79));
+  relier(membre([[0, .066], [.35, .06], [.8, .05], [1, .046]], mHaut), ep, ep.clone().lerp(co, .78)); relier(membre([[0, .0545], [.5, .0525], [1, .0485]], mBord[c]), ep.clone().lerp(co, .6), ep.clone().lerp(co, .79));
   relier(membre([[0, .045], [.6, .042], [1, .038]], mPeau), ep.clone().lerp(co, .7), co); boule(.039, mPeau, co);
   relier(membre([[0, .037], [.25, .042], [.7, .03], [1, .024]], mPeau), co, ma); const main = boule(.036, mNoir, ma.clone().add(V(0, -.002, .025)), .85, .75, 1.4); main.rotation.x = -.3;
 }
 relier(membre([[0, .06], [.5, .052], [1, .053]], mPeau), V(0, 1.42, .27), V(0, 1.52, .345));
 boule(.09, mPeau, V(0, 1.565, .375), .88, 1.12, 1); boule(.091, mat('#3a2a20', .95), V(0, 1.578, .362), .92, .98, .98); boule(.05, mNoir, V(0, 1.575, .44), 1.5, .5, .7);   // tête, lunettes
-const casque = volume([[1.585, .19, .03, .02], [1.6, .215, .068, .05], [1.612, .27, .096, .07], [1.622, .35, .105, .078], [1.622, .43, .09, .066], [1.612, .49, .045, .035], [1.608, .505, .01, .01]], mCasque); casque.rotation.x = 0;
-for (const c of [-1, 0, 1]) courbe([V(c * .036, 1.648 - Math.abs(c) * .006, .222), V(c * .05, 1.686 - Math.abs(c) * .012, .3), V(c * .05, 1.7 - Math.abs(c) * .012, .38), V(c * .035, 1.675, .45)], .0075, c ? mNoir : mCasque2);
+// Casque aéro : coque lisse et arrondie, trois petites prises d'air devant, deux sorties derrière
+const mCoque = mat(TENUE.casque, .2, { metalness: .03 }), mCreux = mat('#0d0f11', .55);
+const FORME = [[1.59, .19, .02, .012], [1.594, .197, .052, .045], [1.603, .22, .079, .074], [1.613, .265, .098, .1], [1.618, .325, .1065, .1125], [1.617, .385, .104, .109], [1.61, .435, .092, .094], [1.602, .47, .073, .07], [1.597, .492, .047, .042], [1.594, .502, .014, .012]];
+const bordCasque = (m, plus) => { const q = m.geometry.attributes.position; for (let i = 0; i < q.count; i++) { const z = q.getZ(i), b = plus + 1.562 + .034 * lisse(.33, .5, z) + .012 * lisse(.3, .19, z); if (q.getY(i) < b) q.setY(i, b); } m.geometry.computeVertexNormals(); return m; };   // bord inférieur net
+const coque = bordCasque(volume(FORME, mCoque), 0), rayon = new THREE.Raycaster(); coque.updateMatrixWorld(true); bordCasque(volume(FORME.map(([y, z, l, h]) => [y, .345 + (z - .345) * .975, l * .965, h * .95]), mCreux), -.013);
+const CENTRE = V(0, 1.6, .345), fente = (pts, q) => courbe(pts.map(p => { const d = V(...p).sub(CENTRE).normalize(); rayon.set(CENTRE.clone().addScaledVector(d, .4), d.clone().negate()); return rayon.intersectObject(coque)[0]?.point || V(...p); }), q, mCreux);   // posée sur la coque
+for (const c of [-1, 1]) {
+  fente([[c * .036, 1.671, .478], [c * .04, 1.693, .452], [c * .043, 1.711, .42]], .0075); fente([[c * .072, 1.652, .463], [c * .079, 1.676, .432], [c * .083, 1.69, .4]], .0062);   // prises d'air
+  fente([[c * .026, 1.63, .2], [c * .03, 1.662, .218], [c * .033, 1.688, .243]], .0088); fente([[c * .061, 1.622, .212], [c * .068, 1.65, .235], [c * .073, 1.672, .262]], .0072);   // sorties d'air
+  fente([[c * .1, 1.622, .42], [c * .1075, 1.632, .35], [c * .101, 1.627, .27], [c * .083, 1.612, .222]], .0022);   // ligne de coque
+  courbe([V(c * .096, 1.565, .3), V(c * .09, 1.53, .345), V(c * .052, 1.474, .4)], .003, mCreux); courbe([V(c * .094, 1.572, .4), V(c * .09, 1.53, .345)], .003, mCreux);   // sangles
+}
+boule(.011, mat(TENUE.casqueTouche, .4), V(0, 1.583, .193), 1.3, 1, .5);   // molette de réglage
 const jambes = [-1, 1].map(c => ({
-  c, cuisse: membre([[0, .088], [.2, .092], [.55, .078], [1, .06]], mCuissard), bord: membre([[0, .0615], [.5, .0615], [1, .0605]], mBande), bas: membre([[0, .06], [.5, .053], [1, .05]], mPeau),
+  c, cuisse: membre([[0, .088], [.2, .092], [.55, .078], [1, .06]], mCuisse), bord: membre([[0, .0672], [.5, .0645], [1, .0615]], mBordCuisse[c]), bas: membre([[0, .06], [.5, .053], [1, .05]], mPeau),
   genou: boule(.05, mPeau, V(0, 0, 0)), mollet: membre([[0, .047], [.14, .05], [.32, .058], [.6, .042], [1, .031]], mPeau), chaussette: membre([[0, .041], [.1, .042], [.6, .035], [1, .035]], mChaussette),
   pied: (() => { const g = new THREE.Group(); corps.add(g); const a = poser(new THREE.SphereGeometry(.05, 20, 14), mChaussure, V(0, .012, .02), g); a.scale.set(.78, .72, 2.55); const b = poser(new THREE.SphereGeometry(.045, 16, 12), mChaussure, V(0, .03, -.06), g); b.scale.set(.8, 1.05, 1.1); const e = poser(new THREE.BoxGeometry(.068, .012, .235), mNoir, V(0, -.024, .02), g); return g; })(),
   manivelle: membre([[0, .016], [.5, .011], [1, .013]], mNoir), pedale: poser(new THREE.BoxGeometry(.07, .014, .06), mNoir),
@@ -1681,18 +1788,500 @@ const jambes = [-1, 1].map(c => ({
 const ombre = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: toile(128, 128, x => { const d = x.createRadialGradient(64, 64, 6, 64, 64, 64); d.addColorStop(0, 'rgba(0,0,0,.62)'); d.addColorStop(.45, 'rgba(0,0,0,.36)'); d.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = d; x.fillRect(0, 0, 128, 128); }), transparent: true, depthWrite: false }));
 ombre.scale.set(.42, 1, 1.05); ombre.position.y = .04; avatar.add(ombre);
 avatar.traverse(o => { if (o.isMesh && o !== ombre) o.castShadow = true; });
-function pedaler(angle) {
-  for (const j of jambes) {
+function pedaler(angle, J = jambes) {
+  for (const j of J) {
     const a = angle + (j.c < 0 ? 0 : Math.PI), px = j.c * .072, y = PEDALIER.y + .17 * Math.cos(a), z = PEDALIER.z + .17 * Math.sin(a), cheville = -.12 - .16 * Math.sin(a + .6);   // la pointe du pied suit le cycle
     const h = V(j.c * .082, 1.0, -.262), ch = V(j.c * .105, y + .105, z - .075), D = tmpA.subVectors(ch, h).length(), uy = tmpA.y / D, uz = tmpA.z / D;
     const l1 = .445, l2 = .435, k = (l1 * l1 - l2 * l2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, l1 * l1 - k * k)), g = V(j.c * .1, h.y + uy * k + uz * e, h.z + uz * k - uy * e);   // position du genou
     const p = (u, v, t) => u.clone().lerp(v, t);
-    relier(j.cuisse, h, p(h, g, .74)); relier(j.bord, p(h, g, .725), p(h, g, .765)); relier(j.bas, p(h, g, .73), g); j.genou.position.copy(g);
+    relier(j.cuisse, h, p(h, g, .74)); relier(j.bord, p(h, g, .645), p(h, g, .765)); relier(j.bas, p(h, g, .73), g); j.genou.position.copy(g);
     relier(j.mollet, g, ch); relier(j.chaussette, p(g, ch, .6), p(g, ch, 1.03)); j.pied.position.set(j.c * .108, y + .045, z + .002); j.pied.rotation.x = -cheville;
     relier(j.manivelle, V(px, PEDALIER.y, PEDALIER.z), V(px, y, z)); j.pedale.position.set(j.c * .108, y + .005, z);
   }
 }
 pedaler(0);
+
+/* =====================================================================
+   6 bis. PANNEAUX DES VILLAGES (entrée, sortie, lieux-dits)
+   ===================================================================== */
+// Vrais panneaux lus un par un sur les photos de rue Panoramax : [latitude, longitude, nom, commune]
+const PANNEAUX_LUS = [
+  [45.4479, 5.5337, 'Petit Bilieu\n-Lac', 'commune de BILIEU'], [45.4435, 5.5296, 'Petit Bilieu\n-Lac', 'commune de BILIEU'],
+  [45.4219, 5.5327, 'Clermont', 'Cne de CHIRENS'], [45.4191, 5.5423, 'Clermont', 'Cne de CHIRENS'],
+];
+const panneaux = (() => {
+  const groupe = new THREE.Group(); scene.add(groupe);
+  const metal = avecTemps(new THREE.MeshStandardMaterial({ color: '#8d9496', roughness: .6, metalness: .3 }), 'objet');
+  const police = (g, t) => `${g} ${t}px "Roboto Condensed", "Arial Narrow", Arial, sans-serif`;
+  const vider = () => { for (const o of [...groupe.children]) { groupe.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.material && m.material !== metal) { m.material.map?.dispose(); m.material.dispose(); } }); } panneaux.liste = []; panneaux.tours = []; panneaux.pret = false; };
+
+  function plaque(l, h, dessin) {   // une plaque : dessin devant, métal derrière
+    const px = 330, m = avecTemps(new THREE.MeshStandardMaterial({ roughness: .55, map: toile(Math.round(l * px), Math.round(h * px), x => dessin(x, Math.round(l * px), Math.round(h * px))) }), 'objet');
+    m.map.anisotropy = 8; const g = new THREE.Group(), dos = new THREE.Mesh(new THREE.BoxGeometry(l, h, .035), metal), face = new THREE.Mesh(new THREE.PlaneGeometry(l, h).translate(0, 0, .02), m);
+    dos.castShadow = true; g.add(dos, face); return g;
+  }
+  function fabriquer(q) {
+    const lieu = q.genre === 'lieu', lignes = q.nom.toLocaleUpperCase('fr').split('\n'), long = Math.max(...lignes.map(t => t.length));
+    if (lignes.length === 1 && long > 15) { const t = lignes[0], m = t.length / 2; let c = -1; for (let i = 1; i < t.length - 1; i++) if (/[ -]/.test(t[i]) && (c < 0 || Math.abs(i - m) < Math.abs(c - m))) c = i; if (c > 0) lignes.splice(0, 1, t.slice(0, c + 1).trim(), t.slice(c + 1).trim()); }
+    const n = lignes.length, L = lieu ? borne(.35 + .1 * Math.max(...lignes.map(t => t.length)), .9, 1.7) : borne(.5 + .115 * Math.max(...lignes.map(t => t.length)), 1.3, 1.9), H = lieu ? .1 + .25 * n : .24 + .28 * n + (q.commune ? .2 : 0);
+    const g = new THREE.Group(), bas = lieu ? 1.05 : 1.2;
+    const p = plaque(L, H, (x, l, h) => {
+      const cadre = (e, c, r) => { x.fillStyle = c; x.beginPath(); x.roundRect(e, e, l - 2 * e, h - 2 * e, r); x.fill(); };
+      x.fillStyle = '#c9cdce'; x.fillRect(0, 0, l, h);
+      if (lieu) { cadre(2, '#fff', 10); cadre(9, '#15181a', 8); }
+      else { cadre(2, '#fff', 16); cadre(9, q.genre === 'sortie' ? '#1c1f21' : '#b3161f', 14); cadre(q.genre === 'sortie' ? 20 : 30, '#f7f7f4', 8); }
+      x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = lieu ? '#fff' : '#17191b';
+      const ht = lieu ? 60 : 70, pas = lieu ? 82 : 90, y0 = (h - (q.commune ? 58 : 0)) / 2 - (n - 1) * pas / 2; x.letterSpacing = '4px';
+      lignes.forEach((t, i) => { x.font = police(700, ht); x.fillText(t, l / 2 + 2, y0 + i * pas + 4, l - 92); });
+      if (q.commune) { x.letterSpacing = '1px'; x.font = police('italic 500', 40); x.fillText(q.commune, l / 2, y0 + n * pas - 14, l - 92); }
+      if (q.genre === 'sortie') { x.save(); x.beginPath(); x.roundRect(20, 20, l - 40, h - 40, 8); x.clip(); x.strokeStyle = '#c4161f'; x.lineWidth = 26; x.beginPath(); x.moveTo(8, h - 12); x.lineTo(l - 8, 12); x.stroke(); x.restore(); }
+    });
+    p.position.y = bas + H / 2; g.add(p); let haut = bas + H;
+    if (q.numero && !lieu) {   // petit cartouche jaune : numéro de la départementale
+      const c = plaque(.52, .22, (x, l, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, l, h); x.fillStyle = '#f3bd1d'; x.beginPath(); x.roundRect(5, 5, l - 10, h - 10, 8); x.fill(); x.fillStyle = '#17191b'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = police(700, 50); x.fillText(q.numero, l / 2, h / 2 + 3, l - 24); });
+      c.position.y = haut + .12; g.add(c); if (L <= 1.45) haut += .2;
+    }
+    for (const x of L > 1.45 ? [-L * .32, L * .32] : [0]) { const m = new THREE.Mesh(new THREE.BoxGeometry(.07, haut + .9, .05).translate(x, (haut - .95) / 2, -.045), metal); m.castShadow = true; g.add(m); }
+    g.scale.setScalar(1.45); return g;   // un peu plus grand qu'en vrai, pour rester lisible sur la tablette
+  }
+
+  // Tous les endroits où le parcours passe à côté d'un point, dans une direction donnée
+  function passages(p, x, z, dx, dz) {
+    const S = []; let best = null;
+    for (let i = 0; i <= p.N; i++) {
+      const k = i % p.N, d = i < p.N ? Math.hypot(p.X[k] - x, p.Z[k] - z) : 1e9;
+      if (d < 18) { const a = (k - 2 + p.N) % p.N, b = (k + 2) % p.N, ex = p.X[b] - p.X[a], ez = p.Z[b] - p.Z[a], c = (ex * dx + ez * dz) / (Math.hypot(ex, ez) || 1); if (c > .5 && (!best || d < best.d)) best = { d, s: k * p.pas }; }
+      else if (best) { S.push(best); best = null; }
+    }
+    return S;
+  }
+  async function charger(p) {
+    const [latN, lonO] = p.versLatLon(p.x0 - 300, p.z0 - 300), [latS, lonE] = p.versLatLon(p.x1 + 300, p.z1 + 300), bb = [lonO, latS, lonE, latN].map(v => v.toFixed(5)).join(',');
+    const zones = telecharger(`https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:zone_d_habitation&OUTPUTFORMAT=application/json&SRSNAME=EPSG:4326&COUNT=300&PROPERTYNAME=toponyme,importance,geometrie&CQL_FILTER=${encodeURIComponent(`importance IN ('1','2') AND fictif=false AND BBOX(geometrie,${bb},'EPSG:4326')`)}`, r => r.json())
+      .then(j => (j.features || []).filter(f => f.geometry && f.properties.toponyme).map(f => ({ nom: f.properties.toponyme.replace(/^\p{Ll}/u, c => c.toUpperCase()), village: String(f.properties.importance) === '1', polys: (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).map(q => q[0].map(c => p.versXZ(c[1], c[0]))) })));
+    const vus = code => telecharger(`https://api.panoramax.xyz/api/search?bbox=${bb}&limit=100&filter=${encodeURIComponent(`"semantics.osm|traffic_sign"='FR:${code}'`)}`, r => r.json()).then(j => j.features || []).catch(() => []);
+    const [Z, E, X] = await Promise.all([zones.catch(() => []), vus('EB10'), vus('EB20')]);
+    if (parcours !== p) return;
+    const ecart = (a, b) => { const d = (((a - b) % p.L) + p.L) % p.L; return Math.min(d, p.L - d); }, mod = s => ((s % p.L) + p.L) % p.L;
+
+    // 1. Vrais panneaux repérés sur les photos de rue : direction et distance d'après leur place dans l'image
+    const reels = [];
+    for (const [L, code, genre] of [[E, 'EB10', 'entree'], [X, 'EB20', 'sortie']]) for (const f of L) for (const a of f.properties?.annotations || []) {
+      if (!a.semantics?.some(q => q.key === 'osm|traffic_sign' && q.value === 'FR:' + code)) continue;
+      const o = f.properties['pers:interior_orientation'] || {}, W = o.sensor_array_dimensions?.[0], champ = o.field_of_view, cap = f.properties['view:azimuth'], xs = a.shape?.coordinates?.[0]?.map(q => q[0]);
+      if (!W || !champ || cap == null || !xs) continue;
+      const g = Math.min(...xs), d = Math.max(...xs), ang = (cap + ((g + d) / 2 / W - .5) * champ) * Math.PI / 180, dist = Math.min(60, 1.5 / Math.max(.01, (d - g) / W * champ * Math.PI / 180));
+      const [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]);
+      for (const q of passages(p, x, z, Math.sin(ang), -Math.cos(ang))) reels.push({ genre, dist, s: mod(q.s + dist * .95) });
+    }
+    reels.sort((a, b) => a.dist - b.dist); const liste = [];
+    for (const q of reels) if (!liste.some(k => k.genre === q.genre && ecart(k.s, q.s) < 70)) liste.push({ ...q, reel: true });   // la photo la plus proche l'emporte
+
+    // 2. Traversées des villages, d'après leur contour IGN
+    const tours = [], n = p.N;
+    for (const v of Z) {
+      const D = new Uint8Array(n); let k = 0;
+      for (const a of v.polys) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const q of a) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); } for (let i = 0; i < n; i++) if (!D[i] && p.X[i] > x0 && p.X[i] < x1 && p.Z[i] > z0 && p.Z[i] < z1 && dansAnneau(a, p.X[i], p.Z[i])) { D[i] = 1; k++; } }
+      v.dedans = D; if (!k || k === n) continue;
+      const debut = D.indexOf(0), R = []; for (let j = 0; j < n; j++) { const i = (debut + j) % n; if (!D[i]) continue; const q = R.at(-1); if (q && (j - q.b) * p.pas < 220) q.b = j; else R.push({ a: j, b: j }); }
+      if (R.length > 1 && (R[0].a + n - R.at(-1).b) * p.pas < 220) { R[0].a = R.at(-1).a - n; R.pop(); }
+      for (const q of R) if ((q.b - q.a) * p.pas > (v.village ? 90 : 60)) tours.push({ v, a: mod((debut + q.a) * p.pas), b: mod((debut + q.b) * p.pas), l: (q.b - q.a) * p.pas });
+    }
+    const dans = (t, s) => mod(s - t.a) < t.l; panneaux.tours = tours;
+    for (const t of tours) {
+      if (!t.v.village && tours.some(u => u.v.village && dans(u, t.a + t.l / 2))) continue;   // hameau déjà dans le village
+      const pres = (g, s) => liste.some(k => k.reel && k.genre === g && ecart(k.s, s) < 260);
+      if (t.v.village) { if (!pres('entree', t.a)) liste.push({ genre: 'entree', s: t.a, nom: t.v.nom }); if (!pres('sortie', t.b)) liste.push({ genre: 'sortie', s: t.b, nom: t.v.nom }); }
+      else if (!pres('entree', t.a)) liste.push({ genre: 'lieu', s: t.a, nom: t.v.nom });
+    }
+    // 3. Nom des vrais panneaux : lu sur la photo, sinon celui du village qui commence (ou finit) là
+    const P = V(0, 0, 0), S = V(0, 0, 0);
+    for (const q of liste) {
+      p.point(q.s, P); let m = 120;
+      if (!q.nom) for (const [la, lo, nom, commune] of PANNEAUX_LUS) { const [x, z] = p.versXZ(la, lo), d = Math.hypot(x - P.x, z - P.z); if (d < m) { m = d; q.nom = nom; q.commune = commune; } }
+      if (!q.nom) { let best = 400; for (const t of tours) { const d = ecart(q.genre === 'entree' ? t.a : t.b, q.s); if (d < best) { best = d; q.nom = t.v.nom; } } }
+      if (!q.nom) continue;
+      p.point(q.s + 1, S); const ux = S.x - P.x, uz = S.z - P.z, ul = Math.hypot(ux, uz) || 1; let bd = 14;   // numéro de la route suivie
+      for (const o of p.routes || []) if (/^[DN] ?\d/.test(o.numero)) for (let i = 1; i < o.ligne.length; i++) {
+        const [ax, az] = o.ligne[i - 1], ex = o.ligne[i][0] - ax, ez = o.ligne[i][1] - az, l = Math.hypot(ex, ez) || 1; if (Math.abs(ex * ux + ez * uz) / l / ul < .8) continue;
+        const t = borne(((P.x - ax) * ex + (P.z - az) * ez) / l / l, 0, 1), d = Math.hypot(ax + ex * t - P.x, az + ez * t - P.z); if (d < bd) { bd = d; q.numero = o.numero.replace(/^([DN]) ?/, '$1 '); }
+      }
+    }
+    const bons = liste.filter(q => q.nom).sort((a, b) => a.s - b.s);
+    bons.forEach((q, i) => { const a = bons[i - 1]; if (a && q.s - a.s < 9) q.s = a.s + 9; q.objet = fabriquer(q); q.objet.visible = false; groupe.add(q.objet); poser(p, q, q.s); });
+    panneaux.liste = bons;
+  }
+  const P = V(0, 0, 0), S = V(0, 0, 0);
+  function poser(p, q, s) {   // au bord droit de la route, tourné vers le cycliste
+    p.point(s, P); p.point(s + 2, S); const dx = S.x - P.x, dz = S.z - P.z, l = Math.hypot(dx, dz) || 1, e = p.demi[Math.floor((((s % p.L) + p.L) % p.L) / p.pas) % p.N] + 1.75;
+    q.objet.position.set(P.x - dz / l * e, P.y - .1, P.z + dx / l * e); q.objet.rotation.y = Math.atan2(-dx, -dz) - .1;
+  }
+  function libre(p, x, z) {   // ni dans une maison, ni sur un autre passage du parcours
+    const r = p.proche(x, z); if (r.d < p.demi[r.i] + .7) return false;
+    for (const b of monde.pave.values()) for (const f of b.bat || []) { const A = f.anneaux[0]; if (Math.abs(A[0][0] - x) + Math.abs(A[0][1] - z) < 120 && [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(o => dansAnneau(A, x + o[0], z + o[1]))) return false; }
+    return true;
+  }
+  function suivre(p, s) {   // seuls les panneaux proches sont dessinés
+    for (const q of panneaux.liste) {
+      const d = ((q.s - s + p.L * 1.5) % p.L) - p.L / 2, v = d > -60 && d < 450; q.objet.visible = v; if (!v || q.range || d > 260) continue;
+      q.range = true; for (const k of [0, -4, 4, -8, 8, -13, 13, -19, 19, -26, 26]) { poser(p, q, q.s + k); if (libre(p, q.objet.position.x, q.objet.position.z)) break; }
+    }
+  }
+  return { liste: [], tours: [], pret: false, dansVillage: s => panneaux.tours.some(t => ((s - t.a) % parcours.L + parcours.L) % parcours.L < t.l), libre, vider, charger, suivre };
+})();
+
+/* =====================================================================
+   6 ter. SONS : tout est fabriqué ici, aucun fichier à télécharger
+   ===================================================================== */
+const VOLUME = { vent: 1, route: 1, roueLibre: 1, meteo: 1, oiseaux: 1, cloches: 1, lac: 1, bips: 1, circulation: 1, public: 1 };   // 0 = coupé, 1 = normal, 2 = deux fois plus fort
+const son = (() => {
+  const MODES = { tout: ['Son', 'tout'], bips: ['Son', 'bips seuls'], muet: ['Son', 'coupé'] };
+  let mode = MODES[memoire.lire('son', 'tout')] ? memoire.lire('son', 'tout') : 'tout', ctx = null, N = null, prevus = [], prevu = null, dernierS = null, tReglage = 0, tLac = 0, presLac = 0, tOiseau = 4, tCloche = -1e9, dejaParti = -1e9;
+  const alea = (a, b) => a + Math.random() * (b - a);
+  function bruitBlanc(sec, rose) {   // bruit de fond en boucle, raccordé sans clic
+    const n = Math.floor(ctx.sampleRate * sec), k = Math.floor(ctx.sampleRate * .25), b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const T = new Float32Array(n + k); let p = 0, q = 0, u = 0;
+      for (let i = 0; i < n + k; i++) { const w = Math.random() * 2 - 1; if (rose) { p = .99765 * p + w * .099; q = .963 * q + w * .2965; u = .57 * u + w * 1.0527; T[i] = (p + q + u + w * .1848) * .16; } else T[i] = w * .5; }
+      const d = b.getChannelData(c); for (let i = 0; i < n; i++) { const e = i < k ? i / k : 1; d[i] = i < k ? T[i] * Math.sqrt(e) + T[n + i] * Math.sqrt(1 - e) : T[i]; }
+    }
+    return b;
+  }
+  const filtre = (type, f, Q = .7) => { const o = ctx.createBiquadFilter(); o.type = type; o.frequency.value = f; o.Q.value = Q; return o; };
+  const gain = v => { const o = ctx.createGain(); o.gain.value = v; return o; };
+  function boucle(tampon, vers, ...chaine) { const o = ctx.createBufferSource(); o.buffer = tampon; o.loop = true; const g = gain(0); let x = o; for (const f of chaine) x = x.connect(f); x.connect(g).connect(vers); o.start(0, Math.random() * tampon.duration); return { o, g: g.gain }; }
+  function creer() {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A || ctx) return;
+    ctx = new A({ latencyHint: 'balanced' }); const sortie = ctx.createDynamicsCompressor(); sortie.threshold.value = -12; sortie.ratio.value = 6; sortie.connect(ctx.destination);
+    const ambiance = gain(0), sourd = filtre('lowpass', 16000), signaux = gain(1); ambiance.connect(sourd).connect(sortie); signaux.connect(sortie);
+    const rose = bruitBlanc(5, true), blanc = bruitBlanc(3.7, false);
+    N = { sortie, ambiance, sourd, signaux, fVent: filtre('bandpass', 500, .5), fRafale: filtre('bandpass', 330, 2.2), fRoue: filtre('bandpass', 2900, 1.1) };
+    N.vent = boucle(rose, ambiance, N.fVent); N.rafale = boucle(rose, ambiance, N.fRafale);
+    N.grave = boucle(rose, ambiance, filtre('bandpass', 430, .6)); N.pneu = boucle(blanc, ambiance, filtre('bandpass', 1500, .6));
+    N.pluie = boucle(blanc, ambiance, filtre('highpass', 1400, .4), filtre('lowpass', 8500)); N.gouttes = boucle(rose, ambiance, filtre('bandpass', 700, .5)); N.lac = boucle(rose, ambiance, filtre('bandpass', 560, .8));
+    const n = ctx.sampleRate, b = ctx.createBuffer(1, n, n), d = b.getChannelData(0);   // un tour de roue libre : 26 petits clics
+    for (let k = 0; k < 26; k++) { const a = Math.floor(k * n / 26), f = .75 + .25 * Math.sin(k * 2.4); for (let i = 0; i < 260; i++) d[a + i] += (Math.random() * 2 - 1) * f * Math.exp(-i / 38); }
+    N.roue = boucle(b, ambiance, N.fRoue);
+    N.moteurs = [0, 1].map(() => {   // deux véhicules audibles en même temps
+      const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : gain(1), g = gain(0), f = filtre('lowpass', 500), o = ctx.createOscillator(), o2 = ctx.createOscillator(), go = gain(.3); o.type = 'sawtooth'; o2.type = 'square'; o.connect(go); o2.connect(go); go.connect(f).connect(g).connect(pan).connect(ambiance); o.start(); o2.start();
+      const air = boucle(rose, pan, filtre('bandpass', 850, .5)); return { pan: pan.pan, g: g.gain, f: f.frequency, o: o.frequency, o2: o2.frequency, air: air.g };
+    });
+  }
+  const reveiller = () => { if (mode === 'muet') return; try { creer(); if (ctx && ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume().catch(() => {}); } catch (e) { console.warn('Son indisponible :', e.message); ctx = N = null; } };
+  addEventListener('pointerup', reveiller); addEventListener('keydown', reveiller);   // Chrome n'autorise le son qu'après un appui
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.visibilityState === 'hidden') { annuler(); ctx.suspend().catch(() => {}); } else reveiller(); });
+  const etiquette = () => { $('bSon').replaceChildren(MODES[mode][0], Object.assign(document.createElement('small'), { textContent: MODES[mode][1] })); };
+  $('bSon').onclick = () => { const K = Object.keys(MODES); mode = K[(K.indexOf(mode) + 1) % 3]; memoire.ecrire('son', mode); etiquette(); reveiller(); if (mode === 'muet') { annuler(); ctx?.suspend().catch(() => {}); } else if (mode === 'bips' && ctx) { regler(true); note(880, ctx.currentTime + .05, .13, .22); } message({ tout: 'Son : ambiance et bips.', bips: 'Son : seulement les bips de la séance.', muet: 'Son coupé.' }[mode], 2200); };
+  etiquette();
+  const actif = () => ctx && N && mode !== 'muet';
+
+  // --- Signaux de la séance
+  function note(f, t, duree, force, forme = 'triangle') {
+    const o = ctx.createOscillator(), g = gain(0); o.type = forme; o.frequency.value = f; force *= VOLUME.bips; if (force <= 0) return;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(force, t + .012); g.gain.setValueAtTime(force, t + Math.max(.02, duree - .06)); g.gain.linearRampToValueAtTime(0, t + duree);
+    o.connect(g).connect(N.signaux); o.start(t); o.stop(t + duree + .02); return o;
+  }
+  const dur = b => b && b.ftp !== null && Math.max(b.ftp, b.fin ?? 0) >= .8;
+  const annonce = (b, t) => dur(b) ? [note(1319, t, .55, .3), note(1976, t, .55, .1, 'sine')] : [note(659, t, .5, .26)];
+  function annuler() { for (const o of prevus) try { o?.stop(); } catch { /* déjà fini */ } prevus = []; prevu = null; }
+  function compter() {   // trois bips avant le changement, puis un son long : aigu pour un effort, grave pour récupérer
+    if (!actif() || ctx.state !== 'running') return; const b = SEANCE[w.bloc], reste = b.duree - w.ecoule, cle = programme.id + '/' + w.bloc;
+    if (w.phase !== 'marche' || !$('accueil').hidden) { if (prevu) annuler(); return; }
+    if (prevu && prevu.cle === cle && Math.abs(ctx.currentTime + reste - prevu.fin) > .4) annuler();   // le bloc a été décalé
+    if (prevu?.cle === cle || !(reste < 3.4 && reste > .3) || b.duree < 8) return;
+    const fin = ctx.currentTime + reste, suite = SEANCE[w.bloc + 1]; prevu = { cle, fin }; prevus = [3, 2, 1].filter(k => reste > k).map(k => note(880, fin - k, .13, .24)); if (suite) prevus.push(...annonce(suite, fin));
+  }
+  function depart(b) {   // début d'un bloc (sauf si le compte à rebours l'a déjà annoncé)
+    if (!actif() || ctx.state !== 'running') return; if (prevu && Math.abs(prevu.fin - ctx.currentTime) < .45) { prevu = null; prevus = []; return; }
+    annuler(); annonce(b, ctx.currentTime + .03);
+  }
+  function fin() { if (!actif() || ctx.state !== 'running') return; prevu = null; prevus = []; const t = ctx.currentTime + .15; [[523, 0, .16], [659, .17, .16], [784, .34, .16], [1047, .51, .7]].forEach(([f, d, l]) => { note(f, t + d, l, .24); note(f / 2, t + d, l, .1, 'sine'); }); }
+
+  // --- Ambiance
+  function placer(x, cote) { if (!ctx.createStereoPanner) return x.connect(N.ambiance); const p = ctx.createStereoPanner(); p.pan.value = cote; x.connect(p).connect(N.ambiance); }
+  function oiseau() {   // petite phrase sifflée, différente à chaque fois
+    const g = gain(1), loin = alea(.25, 1), f0 = alea(2600, 4700), n = 2 + Math.floor(alea(0, 5)), motif = Math.floor(alea(0, 3)); placer(g, alea(-.9, .9)); let t = ctx.currentTime + .05;
+    for (let i = 0; i < n; i++) {
+      const o = ctx.createOscillator(), e = gain(0), l = motif === 2 ? .05 : alea(.07, .16), f = motif === 1 ? f0 * (i % 2 ? .8 : 1) : f0 * alea(.92, 1.1), v = .13 * loin * VOLUME.oiseaux; o.type = 'sine';
+      o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * (motif === 1 ? .97 : alea(.72, 1.35)), t + l); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + l * .3); e.gain.linearRampToValueAtTime(0, t + l);
+      o.connect(e).connect(g); o.start(t); o.stop(t + l + .02); t += l + (motif === 2 ? .035 : alea(.03, .13));
+    }
+  }
+  function grillon() {   // trois petites stridulations
+    const g = gain(.03 * alea(.4, 1) * VOLUME.oiseaux), f = alea(4100, 4700); placer(g, alea(-.9, .9)); let t = ctx.currentTime + .03; for (let i = 0; i < 9; i++) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = f; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(1, t + .008); e.gain.linearRampToValueAtTime(0, t + .024); o.connect(e).connect(g); o.start(t); o.stop(t + .03); t += i % 3 === 2 ? .12 : .034; }
+  }
+  function cloches() {   // clocher du village, un peu au loin
+    const g = gain(.085 * VOLUME.cloches), f = filtre('lowpass', 2600); g.connect(f); placer(f, alea(-.5, .5)); const base = alea(290, 370); let t = ctx.currentTime + .4;
+    for (let k = 0; k < 6; k++) {
+      const h = base * (k % 2 ? .84 : 1);
+      for (const [m, v, d] of [[.5, .5, 4.5], [1, .8, 3.2], [1.19, .55, 2.4], [1.5, .3, 1.8], [2, .6, 1.6], [2.74, .25, .9], [3.76, .14, .5]]) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = h * m; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + .006); e.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(e).connect(g); o.start(t); o.stop(t + d + .05); }
+      t += 1.15 + alea(-.03, .03);
+    }
+  }
+  function encourager(n, cote) {   // « allez ! », applaudissements, clarine
+    if (!actif() || ctx.state !== 'running' || mode !== 'tout') return; const g = gain(0), t0 = ctx.currentTime, v = 1.9 * VOLUME.public * Math.min(1, .45 + n * .12); placer(g, cote); g.gain.setValueAtTime(.15 * v, t0); g.gain.linearRampToValueAtTime(v, t0 + 2.6); g.gain.setValueAtTime(v, t0 + 4); g.gain.linearRampToValueAtTime(0, t0 + 7.5);
+    const claps = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = claps.getChannelData(0); for (let p = 0; p < Math.max(2, n); p++) { const pas = alea(.2, .29), dec = alea(0, .3), f = alea(.6, 1); for (let t = dec; t < 1.95; t += pas * alea(.93, 1.07)) { const a = Math.floor(t * ctx.sampleRate); for (let i = 0; i < 900 && a + i < d.length; i++) d[a + i] += (Math.random() * 2 - 1) * f * Math.exp(-i / 150) * .5; } }
+    const c = ctx.createBufferSource(); c.buffer = claps; c.loop = true; c.connect(filtre('bandpass', 1500, .8)).connect(gain(.55)).connect(g); c.start(t0); c.stop(t0 + 7.6);
+    const voix = (t, f0, fort) => {   // deux syllabes : « a » puis « lé », obtenues en déplaçant trois formants
+      const o = ctx.createOscillator(), e = gain(0); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * 1.12, t + .14); o.frequency.linearRampToValueAtTime(f0 * 1.45, t + .26); o.frequency.linearRampToValueAtTime(f0 * 1.05, t + .62); const k = f0 > 190 ? 1.16 : 1;
+      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(fort, t + .03); e.gain.setValueAtTime(fort, t + .13); e.gain.linearRampToValueAtTime(fort * .3, t + .18); e.gain.linearRampToValueAtTime(fort, t + .25); e.gain.setValueAtTime(fort, t + .45); e.gain.linearRampToValueAtTime(0, t + .66);
+      for (const [a, l, b, q, v] of [[760, 360, 430, 7, 1], [1300, 1500, 2050, 9, .7], [2550, 2600, 2750, 10, .35]]) { const f = filtre('bandpass', a * k, q); f.frequency.setValueAtTime(a * k, t + .12); f.frequency.linearRampToValueAtTime(l * k, t + .18); f.frequency.linearRampToValueAtTime(b * k, t + .27); o.connect(f).connect(gain(v)).connect(e); }
+      e.connect(g); o.start(t); o.stop(t + .7);
+    };
+    for (let i = 0; i < Math.min(5, n); i++) { const f0 = Math.random() < .5 ? alea(120, 165) : alea(215, 300); for (let t = t0 + alea(.1, .9); t < t0 + 5.6; t += alea(.8, 1.5)) voix(t, f0 * alea(.96, 1.05), .3); }
+    if (n > 2) for (let t = t0 + .3; t < t0 + 6; t += .23 * alea(.95, 1.06)) for (const [f, a] of [[1180, .05], [1765, .035], [2590, .018]]) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = f; e.gain.setValueAtTime(a, t); e.gain.exponentialRampToValueAtTime(.0005, t + .2); o.connect(e).connect(g); o.start(t); o.stop(t + .21); }
+  }
+  function distanceLac(x, z) {
+    if (!monde.lacs?.length) { if (monde.geo) return 1e9; const { A, B, rayon } = monde.lac, a = B[0] - A[0], b = B[1] - A[1], t = borne(((x - A[0]) * a + (z - A[1]) * b) / (a * a + b * b), 0, 1); return Math.hypot(A[0] + a * t - x, A[1] + b * t - z) - rayon; }
+    let m = 1e9; for (const l of monde.lacs) { const [x0, z0, x1, z1] = l.b; if (x1 - x0 < 150 && z1 - z0 < 150 || x < x0 - 150 || x > x1 + 150 || z < z0 - 150 || z > z1 + 150) continue; for (let i = 1; i < l.A.length; i++) { const [ax, az] = l.A[i - 1], a = l.A[i][0] - ax, b = l.A[i][1] - az, t = borne(((x - ax) * a + (z - az) * b) / (a * a + b * b || 1), 0, 1); m = Math.min(m, Math.hypot(ax + a * t - x, az + b * t - z)); } }
+    return m;
+  }
+  function regler(coupe) { N.ambiance.gain.setTargetAtTime(coupe || mode !== 'tout' ? 0 : 1, ctx.currentTime, .25); }
+  function suivre(t, dt, cad, s) {   // appelé à chaque image ; les réglages changent 10 fois par seconde
+    if (!actif() || ctx.state !== 'running') { dernierS = s; return; }
+    const avant = dernierS; dernierS = s; if (mode !== 'tout') return;
+    if (avant !== null && s > avant && s - avant < 25 && t - tCloche > 45000) for (const q of panneaux.liste) if (q.genre === 'entree') { const a = ((q.s - avant) % parcours.L + parcours.L) % parcours.L; if (a > 0 && a <= s - avant) { tCloche = t; cloches(); break; } }
+    const E = meteo.etat, douce = E.saison === 'printemps' ? 1 : E.saison === 'ete' ? .75 : E.saison === 'automne' ? .25 : 0;
+    if (heures.nuit > .6) { if ((tOiseau -= dt) < 0) { tOiseau = alea(.7, 2.2); if (douce > .5 && E.pluie < .15 && E.vent < 8) grillon(); } } else if ((tOiseau -= dt) < 0) { tOiseau = alea(1.5, 7) / Math.max(.2, douce) * (heures.or > .5 ? .5 : 1); if (douce && E.pluie < .15 && E.neige < .1 && E.sol < .3 && E.vent < 8) oiseau(); }
+    if (t - tReglage < 100) return; tReglage = t;
+    const c = ctx.currentTime, v = etat.vitesse, air = borne(v + meteo.face, 0, 22), va = (p, x, d = .18) => p.setTargetAtTime(x, c, d), souffle = .8 + .2 * Math.sin(t / 1300) * Math.sin(t / 3100 + 1), raf = Math.max(0, .55 + .45 * Math.sin(t / 2300) * Math.sin(t / 5900));
+    if (t - tLac > 900) { tLac = t; const d = distanceLac(avatar.position.x, avatar.position.z); presLac = borne(1 - Math.max(0, d) / 130, 0, 1) ** 1.5; }
+    regler(false); va(N.sourd.frequency, melange(16000, 2600, borne(Math.max(E.neige, E.sol * .8), 0, 1)), .6);
+    va(N.vent.g, (air / 14) ** 1.7 * .5 * souffle * VOLUME.vent); va(N.fVent.frequency, 420 + air * 50);
+    va(N.rafale.g, Math.max(0, E.vent - 2.5) / 8 * .5 * raf * VOLUME.meteo, .5); va(N.fRafale.frequency, 240 + 260 * raf, .7);
+    va(N.grave.g, Math.min(1.2, v / 11) * .13 * VOLUME.route); va(N.pneu.g, Math.min(1.3, v / 11) * (.03 + .07 * E.mouille) * VOLUME.route);
+    va(N.pluie.g, E.pluie * .17 * VOLUME.meteo, .6); va(N.gouttes.g, E.pluie * .18 * VOLUME.meteo, .6);
+    va(N.lac.g, presLac * .4 * (.45 + .55 * Math.max(0, Math.sin(t / 900) * Math.sin(t / 2700 + 2))) * VOLUME.lac, .4);
+    const M = trafic.actifs.filter(q => !q.o.velo && q.d !== undefined).sort((a, b) => Math.abs(a.d) - Math.abs(b.d)); N.moteurs.forEach((m, i) => {
+      const q = M[i]; if (!q) { va(m.g, 0, .3); va(m.air, 0, .3); return; } const e = Math.hypot(q.d, 2.5), pres = Math.min(1, (7 / (e + 3)) ** 1.25), appr = (etat.vitesse - q.vit * q.sens) * Math.sign(q.d), dop = 1 + borne(appr, -40, 40) / 340, base = (q.o.moto ? 92 : q.o.lourd > .5 ? 46 : 64) * (.75 + q.vit / 34) * dop;
+      m.pan.setTargetAtTime?.(borne((q.l - 1.3) / 6 * (12 / (Math.abs(q.d) + 12)), -.8, .8), c, .1); va(m.o, base, .1); va(m.o2, base * 2.01, .1); va(m.f, q.o.moto ? 1300 : q.o.lourd > .5 ? 750 : 600, .2); va(m.g, pres * (q.o.moto ? .2 : q.o.lourd > .5 ? .21 : .12) * VOLUME.circulation, .12); va(m.air, pres * Math.min(1.2, q.vit / 15) * (.42 + .4 * q.o.lourd + .3 * E.mouille) * VOLUME.circulation, .12);
+    });
+    va(N.roue.g, cad < 5 && v > .6 ? Math.min(1, .45 + v / 16) * .75 * VOLUME.roueLibre : 0, cad < 5 ? .05 : .03); N.roue.o.playbackRate.setTargetAtTime(borne(v / 2.1, .15, 9), c, .08);
+  }
+  // Dans le menu, l'ambiance s'arrête
+  new MutationObserver(() => { if (N && !$('accueil').hidden) { regler(true); } }).observe($('accueil'), { attributes: true, attributeFilter: ['hidden'] });
+  return { suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager };
+})();
+
+/* =====================================================================
+   6 quinquies. HEURE DU JOUR : lever, coucher, nuit et éclairages
+   ===================================================================== */
+const heures = (() => {
+  const MODES = { sortie: 'avec la sortie', reelle: 'vraie heure', jour: 'plein jour', aube: 'lever de soleil', soir: 'coucher de soleil', nuit: 'nuit' }, LAT = 45.4 * Math.PI / 180, RAD = Math.PI / 180;
+  let mode = MODES[memoire.lire('heure', 'sortie')] ? memoire.lire('heure', 'sortie') : 'sortie', H = null, el = 48, vus = '';
+  const vers = SOLEIL_JOUR.clone(), lune = new THREE.Vector3(.42, .62, -.5).normalize(), D = new THREE.Vector3(), lueur = new THREE.Color('#ff8f45'), nuages = new THREE.Color(1, 1, 1), C = new THREE.Color(), K = c => new THREE.Color(c);
+  const TJ = K('#fff0d2'), TO = K('#ff9a50'), TL = K('#9fb9ea'), VJ = K('#dcebff'), VO = K('#c9a9b4'), VN = K('#31446f'), SJ = K('#75805a'), SN = K('#10141f'), HO = K('#f0a878'), HN = K('#111a2e'), ZO = K('#5b6c9c'), ZNUIT = K('#050916'), LO = K('#ffcfa6'), LN = K('#0b101d');
+  const etatJ = { jour: 1, or: 0, nuit: 0, allume: 0 };
+  // Astres : soleil, lune et étoiles, accrochés au fond du ciel
+  const halo = toile(256, 256, x => { const d = x.createRadialGradient(128, 128, 0, 128, 128, 128); d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(.1, 'rgba(255,250,235,1)'); d.addColorStop(.14, 'rgba(255,235,200,.55)'); d.addColorStop(.4, 'rgba(255,210,150,.14)'); d.addColorStop(1, 'rgba(255,200,140,0)'); x.fillStyle = d; x.fillRect(0, 0, 256, 256); });
+  const disque = toile(128, 128, x => { const d = x.createRadialGradient(64, 64, 22, 64, 64, 64); d.addColorStop(0, 'rgba(200,215,255,.35)'); d.addColorStop(1, 'rgba(200,215,255,0)'); x.fillStyle = d; x.fillRect(0, 0, 128, 128); x.fillStyle = '#eef1f6'; x.beginPath(); x.arc(64, 64, 24, 0, 7); x.fill(); x.fillStyle = 'rgba(150,160,180,.45)'; for (const [a, b, q] of [[56, 58, 6], [70, 68, 5], [62, 74, 4], [72, 54, 3.5]]) { x.beginPath(); x.arc(a, b, q, 0, 7); x.fill(); } });
+  const astre = (map, t) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, fog: false, depthWrite: false, transparent: true })); s.scale.setScalar(t); s.renderOrder = -9.5; s.userData.astre = true; lointain.add(s); return s; }, sSoleil = astre(halo, 5200), sLune = astre(disque, 1700); sSoleil.material.blending = THREE.AdditiveBlending;
+  const etoiles = (() => { const n = 1100, P = [], c = [], h = suiteHasard(77); for (let i = 0; i < n; i++) { const a = h() * 6.283, y = .04 + .96 * h(), q = Math.sqrt(1 - y * y), e = .35 + .65 * h() ** 3; P.push(Math.cos(a) * q * 18500, y * 18500, Math.sin(a) * q * 18500); c.push(e, e, e * 1.08); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); const o = new THREE.Points(g, new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, fog: false, depthWrite: false })); o.renderOrder = -9.8; o.frustumCulled = false; o.visible = false; lointain.add(o); return o; })();
+  // Éclairage du vélo : vrai phare devant, feu rouge derrière
+  const phare = new THREE.SpotLight('#fff1d6', 0, 80, .55, .8, 1.5), cible = new THREE.Object3D(); cible.position.set(0, .1, 15); phare.position.set(0, 1.02, .62); phare.target = cible; avatar.add(phare, cible);
+  const lampe = new THREE.Mesh(new THREE.BoxGeometry(.05, .035, .06), new THREE.MeshStandardMaterial({ color: '#d9dde0', emissive: '#fff3d8', emissiveIntensity: 0 })); lampe.position.set(0, .925, .5); avatar.add(lampe);
+  const point = toile(64, 64, x => { const d = x.createRadialGradient(32, 32, 0, 32, 32, 32); d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(.18, 'rgba(255,255,255,.75)'); d.addColorStop(.45, 'rgba(255,255,255,.16)'); d.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = d; x.fillRect(0, 0, 64, 64); });
+  const mBlanc = new THREE.SpriteMaterial({ map: point, color: '#fff0cf', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }), mRouge = new THREE.SpriteMaterial({ map: point, color: '#ff2a18', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 });
+  const texFaisceau = toile(128, 256, x => { const im = x.createImageData(128, 256); for (let j = 0; j < 256; j++) for (let i = 0; i < 128; i++) { const v = 1 - j / 255, l = .16 + .84 * Math.min(1, v * 1.6), u = Math.abs(i / 127 - .5) * 2 / l, a = Math.max(0, 1 - u * u) ** 1.4 * Math.min(1, v * 9) * Math.max(0, 1 - v) ** 1.25, k = (j * 128 + i) * 4; im.data[k] = im.data[k + 1] = im.data[k + 2] = 255 * a; im.data[k + 3] = 255; } x.putImageData(im, 0, 0); });
+  const mFaisceau = new THREE.MeshBasicMaterial({ map: texFaisceau, color: '#ffeec8', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, opacity: 0, fog: false }), gFaisceau = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, .5);
+  const equipes = [];
+  function equiper(o, l, avantZ, arriereZ, y, t = 1, long = 17) {   // faisceau et halos d'un véhicule (l = écart des feux)
+    const g = new THREE.Group(), f = new THREE.Mesh(gFaisceau, mFaisceau); f.scale.set(l ? 5.2 : 2.6, 1, long); f.position.set(0, .06, avantZ); f.renderOrder = 3; g.add(f);
+    for (const c of l ? [-1, 1] : [0]) { const a = new THREE.Sprite(mBlanc), b = new THREE.Sprite(mRouge); a.position.set(c * l, y, avantZ + .08); a.scale.setScalar(1.05 * t); b.position.set(c * l, y + .1, arriereZ - .06); b.scale.setScalar(.62 * t); g.add(a, b); }
+    g.visible = false; g.traverse(m => m.layers.set(o.layers?.mask === 2 ? 1 : 0)); o.add(g); equipes.push(g); return g;
+  }
+  { const g = new THREE.Group(), a = new THREE.Sprite(mBlanc), b = new THREE.Sprite(mRouge); a.position.set(0, .925, .56); a.scale.setScalar(.42); b.position.set(0, .8, -.29); b.scale.setScalar(.34); g.add(a, b); avatar.add(g); equipes.push(g); }
+  // Lampadaires dans les villages
+  const MAXL = 90, metalL = avecTemps(new THREE.MeshLambertMaterial({ color: '#4c5458' }), 'objet'), gMat = fusionnerSimple([new THREE.CylinderGeometry(.05, .09, 7, 8).translate(0, 2.7, 0), new THREE.CylinderGeometry(.035, .045, 1.7, 6).rotateZ(1.35).translate(-.78, 6.3, 0), new THREE.BoxGeometry(.75, .1, .24).translate(-1.7, 6.45, 0)]);
+  const mats = new THREE.InstancedMesh(gMat, metalL, MAXL), mTete = new THREE.MeshBasicMaterial({ color: '#222' }), tetes = new THREE.InstancedMesh(new THREE.BoxGeometry(.62, .04, .2).translate(-1.7, 6.385, 0), mTete, MAXL), mFlaque = new THREE.MeshBasicMaterial({ map: toile(128, 128, x => { const d = x.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 8; i++) { const v = Math.round(255 * (1 - i / 8) ** 1.7); d.addColorStop(i / 8, `rgb(${v},${v},${v})`); } x.fillStyle = d; x.fillRect(0, 0, 128, 128); }), color: '#ffc983', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, opacity: 0, fog: false }), flaques = new THREE.InstancedMesh(new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2).translate(-1.9, .24, 0), mFlaque, MAXL); flaques.renderOrder = 3;
+  const gH = new THREE.BufferGeometry(), pH = new THREE.BufferAttribute(new Float32Array(MAXL * 3), 3); gH.setAttribute('position', pH); const mHalo2 = new THREE.PointsMaterial({ map: point, color: '#ffcf8f', size: 2.6, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }), halos = new THREE.Points(gH, mHalo2); halos.frustumCulled = false;
+  for (const o of [mats, tetes, flaques]) { o.count = 0; o.frustumCulled = false; scene.add(o); } mats.castShadow = true; scene.add(halos); gH.setDrawRange(0, 0);
+  let lampes = null, lieuxDe = null, tL = 0; const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), Q5 = new THREE.Quaternion(), AXEX = new THREE.Vector3(1, 0, 0), U = new THREE.Vector3(1, 1, 1), HAUT = new THREE.Vector3(0, 1, 0), PA = new THREE.Vector3(), PB = new THREE.Vector3();
+  function lampadaires(t) {
+    const p = parcours; if (lieuxDe !== p) { lieuxDe = p; lampes = null; } if (!panneaux.pret) { mats.count = tetes.count = flaques.count = 0; gH.setDrawRange(0, 0); return; }
+    if (!lampes) { lampes = []; for (const q of panneaux.tours) for (let d = 14; d < q.l - 8; d += 44) { const s = q.a + d; p.point(s, PA); p.point(s + 2, PB); const dx = PB.x - PA.x, dz = PB.z - PA.z, l = Math.hypot(dx, dz) || 1, e = p.demi[Math.floor((s % p.L) / p.pas) % p.N] + 1.5; lampes.push({ x: PA.x - dz / l * e, y: PA.y - .15, z: PA.z + dx / l * e, a: Math.atan2(-dx, -dz), pente: Math.atan2(PB.y - PA.y, l), bon: null }); } }
+    if (t - tL < 800) return; tL = t; const A = avatar.position, L = []; for (const q of lampes) { const d = Math.hypot(q.x - A.x, q.z - A.z); if (d > 420) continue; if (q.bon === null && d < 300) q.bon = panneaux.libre(p, q.x, q.z); if (q.bon !== false) L.push([d, q]); }
+    L.sort((a, b) => a[0] - b[0]); const n = Math.min(MAXL, L.length); for (let i = 0; i < n; i++) { const q = L[i][1]; Q4.setFromAxisAngle(HAUT, q.a); M4.compose(PA.set(q.x, q.y, q.z), Q4, U); for (const o of [mats, tetes]) o.setMatrixAt(i, M4); PB.set(-1.7, 6.36, 0).applyMatrix4(M4); pH.setXYZ(i, PB.x, PB.y, PB.z); Q4.multiply(Q5.setFromAxisAngle(AXEX, q.pente)); flaques.setMatrixAt(i, M4.compose(PA, Q4, U)); }
+    for (const o of [mats, tetes, flaques]) { o.count = n; o.instanceMatrix.needsUpdate = true; } pH.needsUpdate = true; gH.setDrawRange(0, n);
+  }
+  // Position du soleil à une heure solaire donnée
+  const place = (h, dec, V) => { const a = (h - 12) * 15 * RAD, si = Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(a), e = Math.asin(borne(si, -1, 1)); const est = -Math.cos(dec) * Math.sin(a), nord = Math.sin(dec) * Math.cos(LAT) - Math.cos(dec) * Math.sin(LAT) * Math.cos(a); V.set(est, si, -nord).normalize(); return e / RAD; };
+  const lever = dec => 12 - Math.acos(borne(-Math.tan(LAT) * Math.tan(dec), -1, 1)) / RAD / 15;
+  function progression() {   // de 0 (départ) à 1 (arrivée)
+    if (w.phase === 'fini') return 1; if (w.phase === 'pret' || programme.id === 'libre') return borne(etat.parcouru / Math.max(3000, parcours.L), 0, 1);
+    return borne((SEANCE.slice(0, w.bloc).reduce((x, y) => x + y.duree, 0) + w.ecoule) / DUREE, 0, 1);
+  }
+  function avancer(dt, E, HZ, ZN, saison) {
+    let m = photos.force > .4 ? 'jour' : mode, dec = { hiver: -22, printemps: 6, ete: 22, automne: -6 }[saison] * RAD, but;
+    if (m === 'reelle') { const d = new Date(), j = (d - new Date(d.getFullYear(), 0, 1)) / 864e5; dec = -23.44 * Math.cos((j + 10) / 365.25 * 6.2832) * RAD; const B = (j - 81) / 365 * 6.2832; but = d.getUTCHours() + d.getUTCMinutes() / 60 + 5.55 / 15 + (9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B)) / 60; }
+    else { const l = lever(dec), c = 24 - l; but = m === 'sortie' ? melange(l - .35, c + 1.1, progression()) : m === 'aube' ? l + .28 : m === 'soir' ? c - .3 : m === 'nuit' ? 22.6 : 15; }
+    if (H === null || vus !== m) { H = but; vus = m; } else H += borne(but - H, -3 * dt, 3 * dt);
+    if (m === 'jour') { vers.copy(SOLEIL_JOUR); el = 48.6; } else el = place(H, dec, vers);
+    const c = E.c, j = lisse(-5, 11, el), or = lisse(-7, .5, el) * lisse(20, 4, el), n = 1 - lisse(-9.5, -.5, el), sol = lisse(-1.2, 5, el), nuitL = lisse(-2.5, -8, el); Object.assign(etatJ, { jour: j, or, nuit: n, allume: Math.max(lisse(5, -2.5, el), lisse(900, 250, E.vue) * .8, c > .97 && E.pluie > .7 ? .5 : 0) });
+    D.copy(sol > .002 ? vers : lune); D.y = Math.max(D.y, .15); D.normalize(); tournerSoleil(D);
+    if (sol > .002) { soleil.color.copy(TJ).lerp(TO, or * .85); soleil.intensity = 3.1 * (1 - .9 * c) * sol * (1 - .25 * or); } else { soleil.color.copy(TL); soleil.intensity = .5 * nuitL * (1 - .8 * c); }
+    voute.color.copy(VJ).lerp(VO, or * .8).lerp(VN, n); voute.groundColor.copy(SJ).lerp(SN, n); voute.intensity = 1.3 * (1 + .5 * c) * melange(.5, 1, j);
+    TEMPS.uLum.value.setRGB(1, 1, 1).lerp(LO, or * .75).lerp(LN, n).multiplyScalar(melange(1, .84, or * (1 - n))); TEMPS.uNuit.value = etatJ.allume > .3 ? lisse(.3, .9, etatJ.allume) : 0;
+    HZ.lerp(HO, or * .55 * (1 - .75 * c)).lerp(HN, n * .97); ZN.lerp(ZO, or * .6 * (1 - .5 * c)).lerp(ZNUIT, n); nuages.setRGB(1, 1, 1).lerp(C.set('#ff9d78'), or * .8).lerp(C.set('#161d2e'), n * .95);
+    lueur.set('#ff9a4a').lerp(C.set('#e0567a'), lisse(1, -6, el) * .6);
+    const vu = (1 - lisse(.35, .85, c)) * lisse(400, 3000, E.vue); sSoleil.position.copy(vers).multiplyScalar(17000); sSoleil.material.opacity = vu * lisse(-3, 0, el); sSoleil.material.color.setRGB(1, 1, 1).lerp(C.set('#ff9a50'), or); sSoleil.visible = sSoleil.material.opacity > .01; sLune.position.copy(lune).multiplyScalar(17000); sLune.material.opacity = vu * n; sLune.visible = sLune.material.opacity > .01; etoiles.material.opacity = vu * lisse(.45, 1, n); etoiles.visible = etoiles.material.opacity > .01;
+    const a = etatJ.allume, on = a > .02; phare.visible = mode !== 'jour'; phare.intensity = 95 * a * (.35 + .65 * n); lampe.material.emissiveIntensity = 2.2 * a; mBlanc.opacity = a; mRouge.opacity = a; mFaisceau.opacity = .5 * lisse(.35, 1, a) * (.25 + .75 * n); for (const g of equipes) g.visible = on; mHalo2.opacity = a; mFlaque.opacity = .62 * a * (.2 + .8 * n); mTete.color.set('#30343a').lerp(C.set('#ffe2b0'), a); flaques.visible = halos.visible = on; lampadaires(performance.now());
+    const b = $('bHeure'), hh = m === 'jour' ? 15 : ((m === 'reelle' ? new Date().getHours() + new Date().getMinutes() / 60 : H + ({ ete: 1.75, printemps: 1.7, automne: 1.5, hiver: .7 }[saison] || 1)) + 24) % 24, txt = `${Math.floor(hh)}:${String(Math.floor(hh % 1 * 60)).padStart(2, '0')}`; if (b.textContent !== txt) b.textContent = txt;
+  }
+  const choisir = m => { mode = m; memoire.ecrire('heure', m); $('sHeure').value = m; };
+  for (const k in MODES) $('sHeure').append(new Option(MODES[k][0].toUpperCase() + MODES[k].slice(1), k)); $('sHeure').value = mode; $('sHeure').onchange = e => choisir(e.target.value);
+  $('bHeure').onclick = () => { const L = Object.keys(MODES); choisir(L[(L.indexOf(mode) + 1) % L.length]); message({ sortie: 'Heure : départ au lever du soleil, arrivée à la tombée de la nuit.', reelle: 'Heure : la vraie heure du moment.', jour: 'Heure : plein jour.', aube: 'Heure : lever de soleil.', soir: 'Heure : coucher de soleil.', nuit: 'Heure : nuit.' }[mode], 2600); };
+  return { avancer, equiper, choisir, vers, lueur, nuages, get mode() { return mode; }, get heure() { return H; }, get elevation() { return el; }, get jour() { return etatJ.jour; }, get or() { return etatJ.or; }, get nuit() { return etatJ.nuit; }, get allume() { return etatJ.allume; } };
+})();
+function fusionnerSimple(L) { const g = fusionner(L.map(q => [q, '#fff'])); g.deleteAttribute('color'); return g; }
+
+/* =====================================================================
+   6 quater. CIRCULATION ET SPECTATEURS
+   ===================================================================== */
+const CIRCULATION = 1;   // 0 = personne sur la route, 1 = campagne tranquille, 2 = deux fois plus de monde
+const PUBLIC = 1;        // 0 = pas de spectateurs, 1 = normal, 2 = beaucoup
+function fusionner(liste) {   // réunit plusieurs formes [géométrie, couleur] en une seule : beaucoup plus léger à dessiner
+  const L = liste.map(([g, c]) => [g.index ? g.toNonIndexed() : g, new THREE.Color(c)]), n = L.reduce((a, [g]) => a + g.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
+  for (const [g, c] of L) { const k = g.attributes.position.count; P.set(g.attributes.position.array.subarray(0, k * 3), o * 3); N.set(g.attributes.normal.array.subarray(0, k * 3), o * 3); for (let i = 0; i < k; i++) c.toArray(C, (o + i) * 3); o += k; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
+}
+const mCarrosserie = avecTemps(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .12 }), 'objet'), mFeux = new THREE.MeshBasicMaterial({ vertexColors: true });
+const trafic = (() => {
+  const alea = (a, b) => a + Math.random() * (b - a), choisir = L => L[Math.random() * L.length | 0], VITRE = '#1b262d', PNEU = '#17181a', JANTE = '#a5abb0', PLAST = '#25282b';
+  const bloc3 = (l, h, p, x, y, z) => new THREE.BoxGeometry(l, h, p).translate(x, y, z);
+  const profil = (pts, large, rond = .05) => { const f = new THREE.Shape(pts.map(q => new THREE.Vector2(...q))); return new THREE.ExtrudeGeometry(f, { depth: large - 2 * rond, bevelEnabled: true, bevelThickness: rond, bevelSize: rond * .6, bevelOffset: -rond * .6, bevelSegments: 2, steps: 1 }).rotateY(-Math.PI / 2).translate(large / 2 - rond, 0, 0); };
+  const roue = (x, y, z, q, l = .2) => [[new THREE.CylinderGeometry(q, q, l, 18).rotateZ(Math.PI / 2).translate(x, y, z), PNEU], [new THREE.CylinderGeometry(q * .62, q * .62, l + .015, 12).rotateZ(Math.PI / 2).translate(x, y, z), JANTE]];
+  const roues4 = (e, q, zs, l) => zs.flatMap(z => [-1, 1].flatMap(c => roue(c * e, q, z, q, l)));
+  const feux = (e, yA, zA, yR, zR, t = 1) => [-1, 1].flatMap(c => [[bloc3(.3 * t, .13 * t, .05, c * e, yA, zA), '#fffbe6'], [bloc3(.2 * t, .16 * t, .05, c * e * 1.06, yR, zR), '#d8201a']]);
+  const MODELES = {
+    citadine: c => ({ long: 3.9, corps: [[profil([[-1.9, .3], [-1.95, .85], [-1.8, .98], [.9, .97], [1.68, .82], [1.93, .62], [1.93, .3]], 1.7, .09), c], [profil([[-1.82, .95], [-1.52, 1.4], [-1.05, 1.5], [.02, 1.49], [.98, .95]], 1.5, .07), VITRE], [profil([[-1.6, 1.36], [-1.08, 1.53], [.04, 1.52], [.2, 1.43], [0, 1.46], [-1.08, 1.47]], 1.46, .03), c], [bloc3(1.55, .5, .09, 0, 1.2, -.55), c], [bloc3(1.72, .16, 3.7, 0, .33, 0), PLAST], [bloc3(1.92, .1, .14, 0, 1.0, .62), c], ...roues4(.76, .31, [-1.22, 1.22])], feux: feux(.62, .7, 1.93, .84, -1.95) }),
+    break: c => ({ long: 4.6, corps: [[profil([[-2.22, .3], [-2.27, .85], [-2.18, 1.0], [1.05, .97], [2.0, .82], [2.25, .62], [2.25, .3]], 1.78, .09), c], [profil([[-2.15, .97], [-1.98, 1.36], [-1.6, 1.47], [.1, 1.47], [1.12, .95]], 1.55, .07), VITRE], [profil([[-2.05, 1.33], [-1.62, 1.51], [.1, 1.51], [.28, 1.42], [.05, 1.44], [-1.62, 1.44]], 1.52, .03), c], [bloc3(1.6, .48, .09, 0, 1.2, -.4), c], [bloc3(1.6, .46, .1, 0, 1.18, -1.5), c], [bloc3(1.8, .16, 4.3, 0, .33, 0), PLAST], [bloc3(1.98, .1, .14, 0, 1.0, .75), c], ...roues4(.8, .33, [-1.4, 1.42])], feux: feux(.66, .7, 2.25, .9, -2.27) }),
+    suv: c => ({ long: 4.4, corps: [[profil([[-2.12, .4], [-2.17, 1.0], [-2.06, 1.12], [1.0, 1.1], [1.9, .98], [2.16, .75], [2.16, .4]], 1.84, .1), c], [profil([[-2.0, 1.08], [-1.75, 1.55], [-1.3, 1.66], [.12, 1.65], [1.0, 1.08]], 1.62, .07), VITRE], [profil([[-1.82, 1.52], [-1.3, 1.7], [.14, 1.69], [.3, 1.6], [.08, 1.63], [-1.3, 1.63]], 1.6, .03), c], [bloc3(1.67, .54, .1, 0, 1.36, -.5), c], [bloc3(1.88, .26, 4.2, 0, .44, 0), PLAST], [bloc3(2.04, .12, .15, 0, 1.15, .7), c], ...roues4(.82, .37, [-1.32, 1.36])], feux: feux(.68, .86, 2.16, 1.02, -2.17) }),
+    fourgon: c => ({ long: 5.4, large: 2, lourd: .4, corps: [[profil([[-2.65, .38], [-2.68, 2.2], [-2.55, 2.32], [1.25, 2.3], [1.75, 1.85], [2.05, 1.2], [2.62, 1.0], [2.68, .7], [2.68, .38]], 1.96, .09), c], [profil([[1.38, 1.22], [1.36, 2.06], [1.62, 1.86], [1.98, 1.22]], 1.99, .01), VITRE], [profil([[1.8, 1.86], [1.7, 1.93], [2.06, 1.2], [2.14, 1.18]], 1.7, .02), VITRE], [bloc3(2.0, .2, 5.2, 0, .42, 0), PLAST], [bloc3(1.5, .55, .03, 0, 1.65, -2.7), VITRE], ...roues4(.86, .36, [-1.6, 1.65])], feux: feux(.78, .85, 2.68, 1.05, -2.69) }),
+    camion: c => ({ long: 8.2, large: 2.4, lourd: 1, corps: [[bloc3(2.4, 2.6, 5.7, 0, 2.35, -1.15), '#e9ebec'], [bloc3(2.42, .16, 5.72, 0, 1.12, -1.15), c], [bloc3(2.2, .22, 7.6, 0, .85, 0), PLAST], [profil([[1.95, .6], [1.95, 2.75], [2.3, 2.95], [3.4, 2.75], [3.85, 1.75], [3.95, 1.0], [3.95, .6]], 2.3, .1), c], [profil([[3.42, 2.6], [3.86, 1.72], [3.92, 1.72], [3.5, 2.62]], 2.05, .02), VITRE], [bloc3(2.33, .75, .85, 0, 2.05, 3.05), VITRE], [bloc3(.16, .42, .12, 1.27, 2.05, 3.7), PLAST], [bloc3(.16, .42, .12, -1.27, 2.05, 3.7), PLAST], [bloc3(2.3, .3, .1, 0, .7, 3.98), PLAST], ...roues4(.98, .48, [-2.7, 2.85], .28)], feux: feux(.9, .98, 3.97, .95, -4.02, 1.1) }),
+    bus: c => ({ long: 11.2, large: 2.45, lourd: 1, corps: [[profil([[-5.5, .4], [-5.55, 2.85], [-5.35, 3.05], [5.1, 3.05], [5.42, 2.8], [5.58, 1.3], [5.55, .4]], 2.45, .1), '#f1f2f0'], [bloc3(2.47, .95, 10.2, 0, 2.15, -.1), VITRE], [bloc3(2.47, .5, 10.9, 0, 1.15, -.05), c], [bloc3(2.15, 1.5, .06, 0, 2.02, 5.53), VITRE], [bloc3(1.9, .8, .05, 0, 2.2, -5.56), VITRE], [bloc3(2.4, .22, 10.6, 0, .45, 0), PLAST], ...[-4.1, -2.5, -.9, .7, 2.3, 3.9].map(z => [bloc3(2.485, .95, .07, 0, 2.15, z), '#f1f2f0']), [bloc3(.18, .42, .12, 1.36, 2.3, 5.5), PLAST], [bloc3(.18, .42, .12, -1.36, 2.3, 5.5), PLAST], ...roues4(1.02, .48, [-3.3, 3.4], .28)], feux: [...feux(.95, .85, 5.58, 1.0, -5.57, 1.15), [bloc3(1.5, .24, .05, 0, 2.86, 5.42), '#ffb52e']] }),
+    moto: c => ({ long: 2.1, large: .8, moto: true, corps: [...[-.72, .74].flatMap(z => [[new THREE.TorusGeometry(.27, .065, 8, 22).rotateY(Math.PI / 2).translate(0, .33, z), PNEU], [new THREE.CylinderGeometry(.17, .17, .05, 12).rotateZ(Math.PI / 2).translate(0, .33, z), JANTE]]), [profil([[-.95, .85], [-.5, .72], [-.2, .45], [.35, .42], [.62, .75], [.78, 1.05], [.45, 1.0], [.1, 1.02], [-.35, .84]], .34, .08), c], [bloc3(.3, .32, .5, 0, .47, .05), '#3a3d40'], [profil([[.55, 1.02], [.8, 1.05], [.55, 1.36], [.5, 1.34]], .32, .03), VITRE], [new THREE.CylinderGeometry(.03, .03, .85, 8).rotateX(-.42).translate(0, .66, .62), '#555a5e'], [new THREE.CylinderGeometry(.018, .018, .72, 8).rotateZ(Math.PI / 2).translate(0, 1.08, .5), PNEU], [new THREE.CylinderGeometry(.05, .06, .55, 10).rotateX(1.45).translate(-.2, .42, -.5), '#8d9397'],
+      [new THREE.CapsuleGeometry(.17, .42, 4, 12).scale(1.15, 1, .85).rotateX(.42).translate(0, 1.18, -.12), '#22262b'], [new THREE.SphereGeometry(.145, 16, 12).scale(.95, 1.05, 1.1).translate(0, 1.62, .12), c], [new THREE.SphereGeometry(.12, 12, 8).scale(.95, .5, .8).translate(0, 1.62, .19), '#0c1013'], ...[-1, 1].flatMap(k => [[new THREE.CapsuleGeometry(.055, .5, 3, 8).rotateX(-1.05).translate(k * .24, 1.2, .22), '#22262b'], [new THREE.CapsuleGeometry(.08, .4, 3, 8).rotateX(1.25).translate(k * .19, .82, -.02), '#1a1d21'], [new THREE.CapsuleGeometry(.06, .4, 3, 8).rotateX(-.35).translate(k * .2, .5, .1), '#1a1d21']])], feux: [[new THREE.SphereGeometry(.09, 10, 8).scale(1, 1, .5).translate(0, .95, .84), '#fffbe6'], [bloc3(.16, .07, .04, 0, .86, -.97), '#d8201a']] }),
+  };
+  const COULEURS_V = ['#c9cdd0', '#f0f1f0', '#2b2f34', '#7a8087', '#8c1f1f', '#1f3f6e', '#5d6b52', '#b9a88c', '#24595f'], reserve = [], actifs = [];
+  function vehicule(type) {
+    const c = type === 'fourgon' ? choisir(['#f0f1f0', '#f0f1f0', '#d9b13a']) : type === 'bus' ? choisir(['#2f78b7', '#3a9a5c']) : type === 'camion' ? choisir(['#b3262a', '#28538f', '#e6e8e9', '#3f7d4e']) : type === 'moto' ? choisir(['#b3161f', '#1c4f9c', '#2a2d30', '#d96a1a']) : choisir(COULEURS_V);
+    let o = reserve.find(q => q.type === type && q.c === c && q.libre); if (o) { o.libre = false; return o; }
+    const m = MODELES[type](c), g = new THREE.Group(), a = new THREE.Mesh(fusionner(m.corps), mCarrosserie), b = new THREE.Mesh(fusionner(m.feux), mFeux); a.castShadow = true; g.add(a, b); scene.add(g); { const Z = { citadine: [.62, 1.95, -1.97, .72], break: [.66, 2.27, -2.29, .72], suv: [.68, 2.18, -2.19, .88], fourgon: [.78, 2.7, -2.7, .87], camion: [.9, 4.0, -4.05, .98], bus: [.95, 5.6, -5.6, .86], moto: [0, .88, -.99, .92] }[type]; heures.equiper(g, ...Z, m.lourd > .5 ? 1.25 : 1); }
+    o = { type, c, g, long: m.long, lourd: m.lourd || 0, moto: !!m.moto, libre: false }; reserve.push(o); return o;
+  }
+  // Autres cyclistes : mêmes formes que toi, allégées, avec d'autres couleurs
+  const MAILLOTS = ['#d8432f', '#2f6fd0', '#f2c230', '#e9ecee', '#8a3fa0', '#f07a2a'];
+  function autreCycliste() {
+    const c = choisir(MAILLOTS); let o = reserve.find(q => q.type === 'velo' && q.c === c && q.libre); if (o) { o.libre = false; return o; }
+    corps.updateMatrixWorld(true); const inv = corps.matrixWorld.clone().invert(), mobiles = new Set(jambes.flatMap(j => [...Object.values(j).filter(q => q?.isObject3D)])), g = new THREE.Group(), copies = new Map(), fixes = [];
+    const teinte = m => m.map === texMaillot || m === mHaut ? c : m === mCuisse || m === mCuissard ? '#15181d' : m === mCoque ? choisir(['#f4f6f8', '#22262b', c]) : Object.values(mBord).includes(m) ? c : '#' + m.color.getHexString();
+    const couleurDe = new Map(), coul = m => { if (!couleurDe.has(m)) couleurDe.set(m, teinte(m)); return couleurDe.get(m); };
+    const cuire = (o, M, L) => o.traverse(m => { if (m.isMesh) { const k = M.clone().multiply(m.matrixWorld); L.push([m.geometry.clone().applyMatrix4(k), coul(m.material)]); } });
+    for (const o of corps.children) if (!mobiles.has(o) && !roues.includes(o)) cuire(o, inv, fixes);
+    const f = new THREE.Mesh(fusionner(fixes), mCarrosserie); f.castShadow = true; g.add(f);
+    const tours = roues.map(q => { const L = []; cuire(q, q.matrixWorld.clone().invert(), L); const m = new THREE.Mesh(fusionner(L), mCarrosserie); m.position.copy(q.position); g.add(m); return m; });
+    for (const o of mobiles) { let m; if (o.isMesh) m = new THREE.Mesh(o.geometry, new THREE.MeshStandardMaterial({ color: coul(o.material), roughness: .7 })); else { const L = []; cuire(o, o.matrixWorld.clone().invert(), L); m = new THREE.Mesh(fusionner(L), mCarrosserie); } m.castShadow = true; g.add(m); copies.set(o, m); }
+    const J = jambes.map(j => Object.fromEntries(Object.entries(j).map(([k, q]) => [k, copies.get(q) || q]))); scene.add(g); heures.equiper(g, 0, .56, -.3, .86, .5, 9);
+    o = { type: 'velo', c, g, J, tours, long: 1.8, lourd: 0, velo: true, libre: false }; reserve.push(o); return o;
+  }
+  const ranger = v => { v.o.g.visible = false; v.o.libre = true; }, vider = () => { actifs.splice(0).forEach(ranger); };
+  const A = V(0, 0, 0), B = V(0, 0, 0), ici = (p, s) => p.demi[Math.floor((((s % p.L) + p.L) % p.L) / p.pas) % p.N], reel = (p, s) => p.vraie[Math.floor((((s % p.L) + p.L) % p.L) / p.pas) % p.N];
+  let attente = 12, dernier = null;
+  function lancer(p, s, force = null) {
+    let k = Math.random(), type = force?.type || (k < .3 ? 'citadine' : k < .48 ? 'break' : k < .62 ? 'suv' : k < .69 ? 'fourgon' : k < .75 ? 'camion' : k < .79 ? 'bus' : k < .87 ? 'moto' : 'velo'), sens = force?.sens || (Math.random() < .55 ? -1 : 1);
+    if (!force && reel(p, s) < 2 && (type === 'camion' || type === 'bus')) type = 'citadine';
+    if (type === 'velo') {   // de 1 à 3 cyclistes, l'un derrière l'autre
+      const n = force?.n || (Math.random() < .55 ? 1 : Math.random() < .6 ? 2 : 3), devant = sens < 0 || Math.random() < .6; if (sens > 0 && actifs.some(v => v.sens > 0)) return;
+      for (let i = 0; i < n; i++) actifs.push({ o: autreCycliste(), sens, s: s + (devant ? 230 : -60) + i * 2.6 * -sens, vit: 6, base: alea(5.5, 8.5) * (devant && sens > 0 ? .8 : 1.15), lat: sens > 0 ? 2.25 : -1.9, angle: i * 1.7, age: 0 }); const b = actifs.at(-1).base; actifs.slice(-n).forEach(v => { v.base = b; }); return;
+    }
+    if (sens > 0 && actifs.some(v => v.sens > 0)) sens = -1;
+    const o = vehicule(type), lent = o.lourd > .5 ? .8 : 1; actifs.push({ o, sens, s: s + (sens < 0 ? 340 : -170), vit: 14, base: alea(13, 20) * lent, lat: sens < 0 ? -1.42 : 1.35, angle: 0, age: 0 });
+  }
+  function avancer(dt, s) {
+    const p = parcours; if (!CIRCULATION || photos.force > .5) { if (actifs.length) vider(); return; }
+    if (dernier !== null && Math.abs(s - dernier) > 60) vider(); dernier = s;
+    if ((attente -= dt) < 0 && actifs.length < 6) { attente = alea(24, 75) / CIRCULATION * (1 + .7 * heures.nuit); lancer(p, s); }
+    const rel = v => ((v.s - s) % p.L + p.L * 1.5) % p.L - p.L / 2;
+    for (let i = actifs.length - 1; i >= 0; i--) {
+      const v = actifs[i], d = rel(v), o = v.o; v.age += dt; p.point(v.s, A); p.point(v.s + 18 * v.sens, B); const ax = B.x - A.x, az = B.z - A.z; p.point(v.s + 2 * v.sens, B); const l0 = Math.hypot(B.x - A.x, B.z - A.z) || 1, vire = Math.abs(Math.atan2((B.x - A.x) * az - (B.z - A.z) * ax, (B.x - A.x) * ax + (B.z - A.z) * az));
+      if (vire > 1.9 || d > 430 || d < -260 || v.age > 170) { ranger(v); actifs.splice(i, 1); continue; }
+      let but = Math.min(v.base, 26 / (1 + vire * 5)); const pt = (B.y - A.y) / l0;
+      if (o.velo) but = borne(v.base * (1 - pt * 9), 2.6, 14); else but *= 1 - Math.max(0, pt) * (1 + o.lourd * 3);
+      let cible = o.velo ? v.lat : v.sens < 0 ? -1.42 - o.lourd * .06 : 1.35;
+      if (!o.velo && v.sens > 0) {   // il te rattrape : il double seulement si la voie d'en face est libre
+        const demiL = o.long / 2; if (d < 9 + demiL && d > -40) { const gene = actifs.some(q => q.sens < 0 && rel(q) > d - 8 && rel(q) < d + 170); if (!v.double && !gene && d > -30) v.double = true; if (v.double) { cible = -1.35 - o.lourd * .1; but = Math.max(but, etat.vitesse + 5); } else but = Math.min(but, Math.max(0, etat.vitesse + (-d - 9 - demiL) * .45)); } else if (d > 9 + demiL) v.double = false;
+      }
+      for (const q of actifs) if (q !== v && q.sens === v.sens && !o.velo) { const e = (rel(q) - d) * v.sens; if (e > 0 && e < 10 + (o.long + q.o.long) / 2 + v.vit * .8) but = Math.min(but, q.vit); }
+      v.vit += borne(but - v.vit, -5 * dt, 1.8 * dt); v.s += v.vit * v.sens * dt; v.l = (v.l ?? cible) + borne(cible - (v.l ?? cible), -2.1 * dt, 2.1 * dt);
+      const demiE = Math.min(o.long * .32, 3.4) * v.sens; p.point(v.s - demiE, A); p.point(v.s + demiE, B); let dx = B.x - A.x, dz = B.z - A.z; const l = Math.hypot(dx, dz) || 1, sx = -dz / l * v.sens, sz = dx / l * v.sens;   // vers la droite de TON sens
+      const x = (A.x + B.x) / 2 + sx * v.l, y = (A.y + B.y) / 2 + .045, z = (A.z + B.z) / 2 + sz * v.l; o.g.position.set(x, y, z); o.g.visible = true; o.g.lookAt(x + dx, y + B.y - A.y, z + dz);
+      if (o.velo) { v.angle += 1.42 * 6.283 * dt; const pousse = pt < -.035 ? 0 : 1; v.a2 = (v.a2 ?? v.angle) + pousse * 1.42 * 6.283 * dt; pedaler(v.a2, o.J); for (const t of o.tours) t.rotation.x += v.vit / .34 * dt; }
+      v.d = d; v.x = x; v.z = z;
+    }
+  }
+  return { avancer, vider, lancer, actifs, reserve };
+})();
+
+// --- Spectateurs au bord de la route, dans les villages et devant les maisons
+const spectateurs = (() => {
+  const MAX = 64, hs = (a, b) => hasard(a * 7.13 + b * 3.7, 91 + b), PEAUX = ['#e8b99a', '#d9a27e', '#f0c8ab', '#b07a55', '#7d5238'], HAUTS = ['#d8432f', '#2f6fd0', '#f2c230', '#f4f4f2', '#3a9a5c', '#88c665', '#22262b', '#e58bb0', '#5a4a8a', '#e07b30'], BAS = ['#2b3a55', '#23262b', '#6d6455', '#3f5168', '#8b8f94'], CHEV = ['#2a1d14', '#5a3b22', '#a87b43', '#8d8d8d', '#15100c', '#d8d3c8'];
+  const parts = [], ajouter = (g, part, bras = 0) => { g = g.index ? g.toNonIndexed() : g; parts.push([g, part, bras]); };
+  for (const c of [-1, 1]) {
+    ajouter(new THREE.CapsuleGeometry(.075, .62, 3, 8).translate(c * .095, .47, 0), 2); ajouter(new THREE.SphereGeometry(.075, 8, 6).scale(.85, .6, 1.6).translate(c * .095, .05, .045), 4);
+    ajouter(new THREE.CapsuleGeometry(.05, .24, 3, 8).translate(c * .225, 1.25, 0), 1, c); ajouter(new THREE.CapsuleGeometry(.038, .24, 3, 8).translate(c * .228, .98, 0), 0, c); ajouter(new THREE.SphereGeometry(.05, 8, 6).translate(c * .228, .8, 0), 0, c);
+  }
+  ajouter(new THREE.CapsuleGeometry(.165, .34, 4, 12).scale(1.12, 1, .72).translate(0, 1.14, 0), 1); ajouter(new THREE.CylinderGeometry(.05, .055, .12, 8).translate(0, 1.48, 0), 0); ajouter(new THREE.SphereGeometry(.112, 14, 12).scale(.9, 1.14, 1).translate(0, 1.62, .01), 0); ajouter(new THREE.SphereGeometry(.12, 14, 10, 0, 6.3, 0, 1.75).scale(.95, 1.1, 1.02).rotateX(-.42).translate(0, 1.645, -.012), 3); ajouter(new THREE.SphereGeometry(.017, 6, 5).translate(0, 1.61, .122), 0);
+  const n = parts.reduce((a, [g]) => a + g.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), Q = new Float32Array(n * 2); let o = 0;
+  for (const [g, a, b] of parts) { const k = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) { Q[(o + i) * 2] = a; Q[(o + i) * 2 + 1] = b; } o += k; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('genre', new THREE.BufferAttribute(Q, 2));
+  const attr = (nom, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); geo.setAttribute(nom, a); return a; }, cP = attr('cPeau', 3), cH = attr('cHaut', 3), cB = attr('cBas', 3), cC = attr('cChev', 3), aE = attr('etatP', 3), temps = { value: 0 };
+  const m = new THREE.MeshLambertMaterial({ color: '#fff' }); m.onBeforeCompile = s => {
+    s.uniforms.temps = temps; s.vertexShader = 'uniform float temps; attribute vec2 genre; attribute vec3 cPeau, cHaut, cBas, cChev, etatP; varying vec3 vC;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vC = genre.x < .5 ? cPeau : genre.x < 1.5 ? cHaut : genre.x < 2.5 ? cBas : genre.x < 3.5 ? cChev : vec3(.09);
+      float ph = etatP.x * 6.283, joie = etatP.z; bool tape = etatP.y > .5;
+      if (genre.y != 0.) { vec3 e = vec3(genre.y * .215, 1.39, 0.), q = transformed - e; float a = joie * (tape ? 1.5 : 2.65 + .38 * sin(temps * 7.5 + ph + genre.y * .8)) + .05 * sin(temps * 1.3 + ph);
+        q = vec3(q.x, q.y * cos(a) + q.z * sin(a), -q.y * sin(a) + q.z * cos(a)); if (tape) q.x -= genre.y * joie * q.z * (.34 + .26 * sin(temps * 13. + ph)); else q.x += genre.y * joie * .22 * max(0., q.y); transformed = e + q; }
+      transformed.y += joie * (tape ? .015 : .07) * abs(sin(temps * 6.5 + ph)); transformed.x += .012 * sin(temps * 1.1 + ph) * transformed.y;`);
+    s.fragmentShader = 'varying vec3 vC;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vC;');
+  };
+  const foule3 = new THREE.InstancedMesh(geo, m, MAX); foule3.count = 0; foule3.frustumCulled = false; foule3.castShadow = true; scene.add(foule3);
+  const banderoles = ['ALLEZ !', 'ALLEZ UC VOIRON !', 'BRAVO !'].map((t, i) => {
+    const l = [1.5, 2.9, 1.5][i], g = new THREE.Mesh(new THREE.PlaneGeometry(l, .62, 10, 1), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: toile(l * 220, 136, x => { const L = l * 220; x.fillStyle = ['#ffffff', '#88c665', '#ffd84a'][i]; x.fillRect(0, 0, L, 136); x.strokeStyle = '#17191b'; x.lineWidth = 5; x.strokeRect(6, 6, L - 12, 124); x.fillStyle = '#17191b'; x.font = '800 84px "Roboto Condensed", "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, L / 2, 74, L - 40); }) }));
+    const q = g.geometry.attributes.position; for (let k = 0; k < q.count; k++) q.setZ(k, .05 * Math.sin(q.getX(k) * 4)); g.geometry.computeVertexNormals(); g.visible = false; g.userData.l = l; scene.add(g); return g;
+  });
+  const T = V(0, 0, 0), M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), E3 = V(1, 1, 1), HAUT = V(0, 1, 0), C1 = new THREE.Color(); let gens = [], tListe = -1e9, proches = [];
+  function preparer(p, b) {   // un groupe au plus tous les 70 m, devant une maison proche de la route
+    const G = new Map(); for (const f of b.bat) { const A = f.anneaux[0], c = A.reduce((s, q) => [s[0] + q[0] / A.length, s[1] + q[1] / A.length], [0, 0]), r = p.proche(...c); if (r.d > 30) continue; const i = r.i, k = Math.floor(i * p.pas / 70), h = hs(k, 1), l = G.get(k); if (!l || r.d < l.d) G.set(k, { k, i, h, d: r.d, c }); }
+    b.groupes = [...G.values()].map(g => { const j = (g.i + 1) % p.N, dx = p.X[j] - p.X[g.i], dz = p.Z[j] - p.Z[g.i], l = Math.hypot(dx, dz) || 1, cote = Math.sign((g.c[0] - p.X[g.i]) * -dz + (g.c[1] - p.Z[g.i]) * dx) || 1; return { ...g, ux: dx / l, uz: dz / l, cote, x: p.X[g.i], z: p.Z[g.i], y: p.Y[g.i], e: p.demi[g.i], s: g.i * p.pas, cri: -1e9 }; });
+  }
+  function composer(p, g) {
+    if (g.gens) return; const village = panneaux.dansVillage(g.s); g.actif = g.h < (village ? .62 : .34) * PUBLIC; g.gens = []; if (!g.actif) return;
+    const n = 1 + Math.floor(hs(g.k, 2) * (village ? 6 : 3.4)), band = hs(g.k, 3) < (village ? .4 : .22) && n > 1 ? Math.floor(hs(g.k, 4) * 3) : -1;
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(i / 3) * 1.05 + (hs(g.k + i * 31, 5) - .5) * .45, e = g.e + 1.25 + (i % 3) * .78 + (hs(g.k + i * 17, 6) - .5) * .25 + Math.floor(i / 3) * .3, x = g.x + g.ux * a - g.uz * g.cote * e, z = g.z + g.uz * a + g.ux * g.cote * e; if (!panneaux.libre(p, x, z)) continue;
+      const enfant = hs(g.k + i * 13, 7) < .22, c = (L, q) => L[Math.floor(hs(g.k + i * 29, q) * L.length)]; g.gens.push({ x, z, y: g.y - .12, t: enfant ? .62 + .16 * hs(g.k + i, 8) : .94 + .12 * hs(g.k + i, 9), peau: c(PEAUX, 10), haut: c(HAUTS, 11), bas: c(BAS, 12), chev: c(CHEV, 13), ph: hs(g.k + i, 14), tape: hs(g.k + i, 15) < .5 ? 1 : 0, g });
+    }
+    if (band >= 0 && g.gens.length > 1) { const l = banderoles[band].userData.l, e = g.e + .75 + l / 2, a = -.42; g.band = { i: band, x: g.x + g.ux * a - g.uz * g.cote * e, z: g.z + g.uz * a + g.ux * g.cote * e, y: g.y + .85, l }; }
+  }
+  function suivre(t, s) {
+    const p = parcours, A = avatar.position; temps.value = t / 1000 % 3600; if (!PUBLIC || photos.force > .5) { foule3.count = 0; for (const b of banderoles) b.visible = false; return; }
+    if (t - tListe > 700 && panneaux.pret) {
+      tListe = t; const E = meteo.etat, part = (E.pluie > .7 || E.neige > .7 ? .35 : E.pluie > .3 ? .6 : 1) * (1 - .6 * heures.nuit); proches = [];
+      for (const b of monde.pave.values()) { if (!b.bat) continue; if (!b.groupes) preparer(p, b); for (const g of b.groupes) if (Math.hypot(g.x - A.x, g.z - A.z) < 210) { composer(p, g); if (g.actif && g.gens.length && hs(g.k, 20) < part) proches.push(g); } }
+      proches.sort((a, b) => Math.hypot(a.x - A.x, a.z - A.z) - Math.hypot(b.x - A.x, b.z - A.z)); gens = proches.flatMap(g => g.gens).slice(0, MAX); foule3.count = gens.length;
+      gens.forEach((q, i) => { for (const [a, c] of [[cP, q.peau], [cH, q.haut], [cB, q.bas], [cC, q.chev]]) C1.set(c).toArray(a.array, i * 3); }); for (const a of [cP, cH, cB, cC]) a.needsUpdate = true;
+      for (const b of banderoles) b.visible = false; for (const g of proches) if (g.band && !banderoles[g.band.i].visible) { const b = banderoles[g.band.i]; b.visible = true; b.position.set(g.band.x, g.band.y, g.band.z); b.userData.g = g; }
+    }
+    gens.forEach((q, i) => {   // ils te regardent, et s'agitent quand tu approches
+      const dx = A.x - q.x, dz = A.z - q.z, d = Math.hypot(dx, dz), but = d < 48 ? 1 : 0; q.joie = (q.joie || 0) + (but - (q.joie || 0)) * .06; M4.compose(T.set(q.x, q.y, q.z), QT.setFromAxisAngle(HAUT, Math.atan2(dx, dz)), E3.setScalar(q.t)); foule3.setMatrixAt(i, M4); aE.setXYZ(i, q.ph, q.tape, q.joie);
+    });
+    if (gens.length) { foule3.instanceMatrix.needsUpdate = true; aE.needsUpdate = true; }
+    for (const b of banderoles) if (b.visible) { const g = b.userData.g, k = Math.sign((A.x - b.position.x) * g.ux + (A.z - b.position.z) * g.uz) || -1; b.rotation.y = Math.atan2(g.ux * k, g.uz * k); }
+    for (const g of proches) if (t - g.cri > 25000 && etat.vitesse > .8 && Math.hypot(g.x - A.x, g.z - A.z) < 42) { g.cri = t; son.encourager(g.gens.length, g.cote * .6); }
+  }
+  return { suivre, preparer, get gens() { return gens; }, get proches() { return proches; } };
+})();
 
 /* =====================================================================
    7. ARCHE LUMINEUSE (changement de bloc)
@@ -1723,7 +2312,7 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v12';
+const VERSION = 'v19';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -1896,15 +2485,15 @@ function chargerSeance(prog) {
 }
 const repere = document.createElement('i');
 
-function entrerBloc() { marquerTour(); const b = SEANCE[w.bloc], c = cibleBloc(b, w.ecoule); viserPuissance(c); if (parcours) montrerArche(c === null ? 'Libre' : c + ' W', b.nom, c === null ? '#5fe6ff' : couleurZone(niveau(b) * w.intensite / 100)); }
+function entrerBloc() { marquerTour(); son.depart(SEANCE[w.bloc]); const b = SEANCE[w.bloc], c = cibleBloc(b, w.ecoule); viserPuissance(c); if (parcours) montrerArche(c === null ? 'Libre' : c + ' W', b.nom, c === null ? '#5fe6ff' : couleurZone(niveau(b) * w.intensite / 100)); }
 function blocSuivant(reste = 0) {
   if (w.bloc + 1 >= SEANCE.length) { w.total -= reste; terminer(); return false; }
   w.bloc++; w.ecoule = reste; entrerBloc(); return true;
 }
 function terminer() {
-  marquerTour();   w.phase = 'fini'; w.bloc = SEANCE.length - 1; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran();
+  marquerTour();   w.phase = 'fini'; w.bloc = SEANCE.length - 1; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran(); son.fin();
   const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
-  $('bilanChiffres').innerHTML = lignes.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bilan').hidden = false; majSeance(); garderSortie();
+  $('bilanChiffres').innerHTML = lignes.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bilan').hidden = false; dessinerCoeur($('bilanCoeur'), sortie?.points || []); majSeance(); garderSortie();
 }
 function avancerSeance() {   // basé sur l'heure réelle : reste juste même si l'affichage ralentit
   const t = performance.now(), dt = (t - w.dernier) / 1000; w.dernier = t; if (w.phase !== 'marche') return;
@@ -2139,7 +2728,7 @@ const photos = (() => {
 })();
 meteo.etiquettes();
 const nomVue = () => {
-  let t = 'Vue : 3D (choisie)';
+  let t = 'Vue : 3D';
   if (photos.active) {
     const d = photos.prochaine(etat.metres - 6.2);
     t = photos.force > 0 ? 'Vue : photos réelles' : d === undefined ? 'Recherche des photos…' : etat.erreurPhotos ? 'Photos injoignables' : d === null ? 'Pas de photo ici : 3D' : d < 25 ? 'Chargement des photos…' : `3D, photos dans ${Math.round(d / 10) * 10} m`;
@@ -2162,10 +2751,11 @@ function allerA(metres) {   // déplace le cycliste ailleurs sur la boucle
 $('profil').onclick = e => { const b = $('profil').querySelector('canvas').getBoundingClientRect(); allerA(borne((e.clientX - b.left) / b.width, 0, .999) * parcours.L); message(`Tu repars du kilomètre ${virgule(etat.metres / 1000)} de la boucle.`, 2500); };
 async function installer(points, reel = true) {
   let p = construireParcours(points);   // si le GPX est mauvais, l'ancien circuit reste en place
-  if (reel) try { $('chargement').textContent = 'Alignement sur les vraies routes…'; const R = await chargerRoutes(p); if (R.length) p = construireParcours(points, R); } catch (e) { console.warn('Routes IGN indisponibles :', e.message); }
+  if (reel) try { $('chargement').textContent = 'Alignement sur les vraies routes…'; const R = await chargerRoutes(p); if (R.length) { p = construireParcours(points, R); p.routes = R; } } catch (e) { console.warn('Routes IGN indisponibles :', e.message); }
   let geo = null; if (reel) try { geo = await chargerReel(p); } catch (e) { console.warn('Paysage réel indisponible :', e.message); }
   $('chargement').textContent = 'Construction du relief…'; await attendre(30);
   photos.vider(); monde?.detruire(); parcours = p; monde = construireMonde(p, geo); 
+  trafic.vider(); panneaux.vider(); if (!reel) panneaux.pret = true; else panneaux.charger(p).finally(() => { if (parcours === p) panneaux.pret = true; }).catch(e => console.warn('Panneaux des villages indisponibles :', e.message));
   etat.metres = p.allerRetour ? 15 : 0; etat.parcouru = 0; etat.vitesse = 0; w.metres0 = 0; departFait = false; arche.visible = false;
   monde.suivre(p.X[0], p.Z[0], true); dessinerFonds();
   if (reel && !geo) message('Je n’ai pas pu télécharger le vrai paysage : décor simplifié pour cette fois. Vérifie le Wi-Fi puis recharge la page.', 9000);
@@ -2175,11 +2765,11 @@ async function installer(points, reel = true) {
    12 bis. PAGE D'ACCUEIL : capteurs, parcours, séances
    ===================================================================== */
 // Petite base de données de la tablette : garde les GPX que tu ajoutes
-const [coffre, archives] = (() => {
-  const ouvrir = new Promise((oui, non) => { try { const q = indexedDB.open('simulateur-velo', 2); q.onupgradeneeded = () => { for (const n of ['gpx', 'sorties']) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n); }; q.onsuccess = () => oui(q.result); q.onerror = () => non(q.error); } catch (e) { non(e); } }); ouvrir.catch(() => {});
+const [coffre, archives, album] = (() => {
+  const ouvrir = new Promise((oui, non) => { try { const q = indexedDB.open('simulateur-velo', 3); q.onupgradeneeded = () => { for (const n of ['gpx', 'sorties', 'photos']) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n); }; q.onsuccess = () => oui(q.result); q.onerror = () => non(q.error); } catch (e) { non(e); } }); ouvrir.catch(() => {});
   const tiroir = nom => { const faire = async (mode, action) => { const b = await ouvrir; return new Promise((oui, non) => { const t = b.transaction(nom, mode), q = action(t.objectStore(nom)); t.oncomplete = () => oui(q.result); t.onerror = t.onabort = () => non(t.error); }); };
   return { noms: () => faire('readonly', x => x.getAllKeys()), lire: n => faire('readonly', x => x.get(n)), ecrire: (n, v) => faire('readwrite', x => x.put(v, n)), effacer: n => faire('readwrite', x => x.delete(n)), tout: () => faire('readonly', x => x.getAll()) }; };
-  return [tiroir('gpx'), tiroir('sorties')];
+  return [tiroir('gpx'), tiroir('sorties'), tiroir('photos')];
 })();
 const beauNom = f => { const n = f.replace(/\.gpx$/i, '').replace(/[-_]+/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
 const catalogue = []; let choixParcours = null, choixSeance = null, parcoursCharge = null, filtre = 'Toutes', mesSeances = [];
@@ -2354,6 +2944,28 @@ function fichierFit(so) {   // écrit le format binaire FIT de Garmin
   const n = o.length, tete = [14, 0x10, 2195 & 255, 2195 >> 8, n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24, 46, 70, 73, 84], ct = crc(tete), fin = new Uint8Array(16 + n);
   fin.set([...tete, ct & 255, ct >> 8]); fin.set(o, 14); const c = crc(fin.subarray(0, 14 + n)); fin[14 + n] = c & 255; fin[15 + n] = c >> 8; return fin;
 }
+// Courbe des pulsations de toute la sortie (les pauses sont retirées)
+function dessinerCoeur(c, pts) {
+  const bons = pts.filter(p => p[6]); c.hidden = bons.length < 2; if (c.hidden) return;
+  const st = getComputedStyle(c), l = c.clientWidth, h = c.clientHeight - parseFloat(st.paddingTop), k = Math.min(2, devicePixelRatio || 1); if (l < 20) return;
+  if (c.width !== Math.round(l * k) || c.height !== Math.round(h * k)) { c.width = Math.round(l * k); c.height = Math.round(h * k); }
+  const x = c.getContext('2d'); x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, l, h);
+  let mini = 999, maxi = 0, somme = 0; for (const p of bons) { mini = Math.min(mini, p[6]); maxi = Math.max(maxi, p[6]); somme += p[6]; }
+  let bas = Math.floor((mini - 3) / 10) * 10, haut = Math.ceil((maxi + 3) / 10) * 10; while (haut - bas < 40) { haut += 10; if (haut - bas < 40) bas -= 10; }
+  const T = [0]; for (let i = 1; i < pts.length; i++) { const d = pts[i][0] - pts[i - 1][0]; T.push(T[i - 1] + (d <= 3 ? d : 1)); }
+  const g = 28, d = l - 7, y0 = 27, y1 = h - 17, duree = Math.max(60, T.at(-1)), X = t => g + t / duree * (d - g), Y = v => y1 - (v - bas) / (haut - bas) * (y1 - y0);
+  x.font = '12px Roboto, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'right'; x.lineWidth = 1;
+  for (const v of [bas, Math.round((bas + haut) / 20) * 10, haut]) { x.strokeStyle = 'rgba(255,255,255,.14)'; x.beginPath(); x.moveTo(g, Y(v)); x.lineTo(d, Y(v)); x.stroke(); x.fillStyle = '#b4c4c8'; x.fillText(v, g - 5, Y(v)); }
+  // une moyenne par petite tranche : la courbe reste nette même après plusieurs heures
+  const pas = Math.max(1, duree / ((d - g) / 1.5)), traits = []; let trait = null, n = -1, a = 0, m = 0;
+  const poser = () => { if (m) { if (!trait) traits.push(trait = []); trait.push([X(Math.min(T.at(-1), (n + .5) * pas)), Y(a / m)]); } a = m = 0; };
+  for (let i = 0; i < pts.length; i++) { const q = Math.floor(T[i] / pas); if (q !== n) { poser(); n = q; } if (pts[i][6]) { a += pts[i][6]; m++; } else if (!m) trait = null; } poser();
+  x.lineJoin = x.lineCap = 'round';
+  for (const t of traits) { x.beginPath(); for (const q of t) x.lineTo(...q); if (t.length === 1) x.lineTo(t[0][0] + .1, t[0][1]); x.strokeStyle = '#ff6b78'; x.lineWidth = 2.2; x.stroke(); x.lineTo(t.at(-1)[0], y1); x.lineTo(t[0][0], y1); x.closePath(); x.fillStyle = 'rgba(255,107,120,.2)'; x.fill(); }
+  if (pts.at(-1)[6] && traits.length) { const q = traits.at(-1).at(-1); x.beginPath(); x.arc(q[0], q[1], 3.5, 0, 7); x.fillStyle = '#fff'; x.fill(); }
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#ff6b78'; x.font = '700 14px Roboto, sans-serif'; x.fillText('♥', 0, 11); x.fillStyle = '#f5f3ea'; x.font = '700 13px Roboto, sans-serif'; x.fillText(`moy. ${Math.round(somme / bons.length)}`, 16, 11); x.textAlign = 'right'; x.fillText(`max ${maxi}`, d, 11);
+  x.fillStyle = '#b4c4c8'; x.font = '12px Roboto, sans-serif'; x.textAlign = 'left'; x.fillText('0', g, h - 3); x.textAlign = 'right'; x.fillText(duree < 3600 ? `${Math.max(1, Math.round(duree / 60))} min` : `${Math.floor(duree / 3600)} h ${String(Math.floor(duree % 3600 / 60)).padStart(2, '0')}`, d, h - 3);
+}
 const quand = so => new Date(so.id * 1000);
 function telechargerFit(so) {
   if (!so || so.points.length < 10) { message('Sortie trop courte : roule au moins quelques secondes.'); return; }
@@ -2366,8 +2978,9 @@ async function afficherSorties() {
   $('listeSorties').replaceChildren(...(l.length ? l.map(so => {
     const c = chiffrer(so.points), h = Math.floor(c.actif / 3600), dur = h ? `${h} h ${String(Math.floor(c.actif % 3600 / 60)).padStart(2, '0')}` : `${Math.max(1, Math.round(c.actif / 60))} min`, titre = `${so.parcours}, ${so.seance}`, b = el('button', { className: 'fit', textContent: 'Fichier Garmin' }); b.onclick = () => telechargerFit(so);
     return el('div', { className: 'sortie' }, el('span', {}, el('b', { textContent: titre }), el('small', { textContent: `${quand(so).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. ${dur}, ${virgule(c.dist / 1000)} km, ${Math.round(c.watts.moy)} W${c.bpm ? `, ${Math.round(c.bpm.moy)} bpm` : ''}${so.simu > so.points.length / 2 ? ' (simulation)' : ''}` })), b,
-      boutonSupprimer(titre, async () => { if (sortie?.id === so.id) sortie = null; await archives.effacer(so.id).catch(() => {}); afficherSorties(); }));
+      boutonSupprimer(titre, async () => { if (sortie?.id === so.id) sortie = null; await archives.effacer(so.id).catch(() => {}); afficherSorties(); }), ...(c.bpm ? [Object.assign(el('canvas', { className: 'coeur' }), { points: so.points })] : []));
   }) : [el('p', { textContent: 'Aucune sortie pour le moment. Elles s’enregistrent toutes seules dès que tu pédales.' })]));
+  for (const c of $('listeSorties').querySelectorAll('canvas')) dessinerCoeur(c, c.points);
 }
 $('voirSorties').onclick = () => { $('sorties').hidden = false; afficherSorties(); }; $('fermerSorties').onclick = () => { $('sorties').hidden = true; };
 $('bilanFit').onclick = () => telechargerFit(sortie);
@@ -2386,6 +2999,74 @@ async function preparerAccueil() {
 }
 
 /* =====================================================================
+   12 ter. CAMÉRAS : dos, loin, côté, devant, guidon, bord de route, hélicoptère
+   ===================================================================== */
+const vuesCam = (() => {
+  const MODES = { dos: 'de dos', loin: 'de loin', cote: 'de côté', devant: 'de devant', guidon: 'guidon', bord: 'bord de route', helico: 'hélicoptère', auto: 'automatique' }, TOUR = ['dos', 'cote', 'loin', 'devant', 'bord', 'helico'];
+  let mode = MODES[memoire.lire('camera', 'dos')] ? memoire.lire('camera', 'dos') : 'dos', enCours = 'dos', fondu = 1, rang = 0, tAuto = 0, poste = null, champ = 0;
+  const base = camera.fov, P = V(0, 0, 0), C = V(0, 0, 0), dP = V(0, 0, 0), dC = V(0, 0, 0), vP = V(0, 0, 0), vC = V(0, 0, 0), Q = V(0, 0, 0), QT = V(0, 0, 0);
+  const etiquette = () => $('bCamera').replaceChildren('Caméra', Object.assign(document.createElement('small'), { textContent: MODES[mode] }));
+  $('bCamera').onclick = () => { const K = Object.keys(MODES); mode = K[(K.indexOf(mode) + 1) % K.length]; memoire.ecrire('camera', mode); etiquette(); tAuto = 0; rang = 0; message(photos.force > 0 && mode !== 'dos' ? 'Les autres caméras marchent en vue 3D : appuie sur « Vue » pour quitter les photos.' : `Caméra ${MODES[mode]}.`, 2200); };
+  etiquette();
+  function placer(dt, t, s, ux, uz, enPhoto) {
+    const p = parcours, A = avatar.position; let m = enPhoto ? 'dos' : mode;
+    if (m === 'auto') { if ((tAuto += dt) > 16) { tAuto = 0; rang = (rang + 1) % TOUR.length; } m = TOUR[rang]; }
+    if (m === 'dos' && enCours === 'dos' && fondu >= 1 && Math.abs(champ) < .05) { camera.getWorldDirection(dC).multiplyScalar(13).add(camera.position).sub(A); dP.subVectors(camera.position, A); return; }   // vue normale : rien à changer
+    let f = base; const local = (o, r, h, a) => o.set(A.x - uz * r + ux * a, A.y + h, A.z + ux * r + uz * a), sol = o => { o.y = Math.max(o.y, monde.solFin(o.x, o.z) + .55); return o; };   // r = vers la droite, h = hauteur, a = vers l'avant
+    if (m !== enCours) { vP.copy(dP); vC.copy(dC); fondu = 0; enCours = m; poste = null; }
+    if (m === 'dos') { P.copy(camera.position); camera.getWorldDirection(C).multiplyScalar(13).add(P); }
+    else if (m === 'loin') { p.point(s - 15, P); P.y = Math.max(P.y, A.y) + 6; sol(P); local(C, 0, 1, 6); }
+    else if (m === 'cote') { local(P, -4.7, 1.25, .5); P.x += ux * .5 * Math.sin(t / 5200); P.z += uz * .5 * Math.sin(t / 5200); sol(P); local(C, 0, .72, .1); f = 46; }
+    else if (m === 'devant') { p.point(s + 6.2, P); P.x += uz * .9; P.z -= ux * .9; P.y = Math.max(P.y, A.y) + 1.55; sol(P); local(C, 0, .72, 0); f = 42; }
+    else if (m === 'guidon') { local(P, 0, 1.66, .5); p.point(s + 22, C); C.x -= uz * .9; C.z += ux * .9; C.y += 1.1; f = 64; }
+    else if (m === 'helico') { const a = t / 14000; P.set(A.x + Math.cos(a) * 21, A.y + 30, A.z + Math.sin(a) * 21); P.y = Math.max(P.y, monde.solFin(P.x, P.z) + 24); local(C, 0, .5, 3); f = 50; }
+    else if (m === 'bord') {   // caméra fixe : elle te regarde passer, puis se replace plus loin
+      const d = poste ? ((poste.s - s) % p.L + p.L * 1.5) % p.L - p.L / 2 : -1e9;
+      if (d < -34 || d > 70) { const saut = !!poste; for (const k of [48, 42, 54, 36]) { p.point(s + k, Q); p.point(s + k + 2, QT); const bx = QT.x - Q.x, bz = QT.z - Q.z, bl = Math.hypot(bx, bz) || 1, e = p.demi[Math.floor((((s + k) % p.L + p.L) % p.L) / p.pas) % p.N] + 1.1; for (const c of [-1, 1]) { poste = { s: s + k, x: Q.x - bz / bl * e * c, z: Q.z + bx / bl * e * c, y: Q.y + 1.45 }; if (panneaux.libre(p, poste.x, poste.z)) break; poste.non = true; } if (!poste.non) break; } if (saut) fondu = 1; }
+      P.set(poste.x, poste.y, poste.z); sol(P); local(C, 0, .8, 0); f = borne(2 * Math.atan(3.1 / Math.max(3, P.distanceTo(C))) * 57.3, 13, 58);
+    }
+    dP.subVectors(P, A); dC.subVectors(C, A); fondu = Math.min(1, fondu + dt / 1.3); const k = fondu * fondu * (3 - 2 * fondu); dP.lerpVectors(vP, dP, k); dC.lerpVectors(vC, dC, k);
+    champ += (f - base - champ) * Math.min(1, dt * (m === 'bord' ? 6 : 3)); if (Math.abs(champ) < .05 && f === base) champ = 0;
+    camera.position.copy(A).add(dP); camera.lookAt(C.copy(A).add(dC)); if (Math.abs(camera.fov - base - champ) > .01) { camera.fov = base + champ; camera.updateProjectionMatrix(); }
+  }
+  return { placer, get mode() { return mode; }, get enCours() { return enCours; }, choisir(m) { mode = m; etiquette(); } };
+})();
+
+/* =====================================================================
+   12 quater. PHOTO SOUVENIR : image 1920 × 1080 sans les panneaux, avec les chiffres de la sortie
+   ===================================================================== */
+const appareil = (() => {
+  const L = 1920, H = 1080; let demande = false, serie = [], rang = 0, url = null;
+  function cadrer() { if (!demande) return; rendu.setPixelRatio(1); rendu.setSize(L, H, false); camera.aspect = L / H; camera.clearViewOffset(); camera.updateProjectionMatrix(); }
+  function saisir() {
+    if (!demande) return; demande = false; const c = document.createElement('canvas'); c.width = L; c.height = H; const x = c.getContext('2d'); x.drawImage(rendu.domElement, 0, 0, L, H); redimensionner();
+    const g = x.createLinearGradient(0, H - 330, 0, H); g.addColorStop(0, 'rgba(8,22,30,0)'); g.addColorStop(1, 'rgba(8,22,30,.86)'); x.fillStyle = g; x.fillRect(0, H - 330, L, 330);
+    const q = sortie?.points.length > 5 ? chiffrer(sortie.points) : null, h = q ? Math.floor(q.actif / 3600) : 0, F = (g, t) => `${g} ${t}px "Roboto Condensed", "Arial Narrow", Arial, sans-serif`;
+    x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = F(700, 58); x.fillText(parcoursCharge?.titre || 'Ma sortie', 70, H - 175, 1100); x.textAlign = 'right'; x.font = F(400, 30); x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), L - 70, H - 175);
+    const n = [[virgule(etat.parcouru / 1000), 'km'], [virgule(etat.vitesse * 3.6), 'km/h']]; if (q) { n.push([h ? `${h}h${String(Math.floor(q.actif % 3600 / 60)).padStart(2, '0')}` : mmss(Math.floor(q.actif)), 'temps'], [Math.round(q.dPlus), 'm D+'], [Math.round(q.watts.moy), 'W moy.']); if (q.bpm) n.push([Math.round(q.bpm.moy), 'bpm moy.']); }
+    n.forEach(([v, u], i) => { const a = 70 + i * 290; x.textAlign = 'left'; x.fillStyle = '#ffd23f'; x.font = F(700, 78); x.fillText(v, a, H - 80); x.fillStyle = '#fff'; x.font = F(400, 30); x.fillText(u, a, H - 42); });
+    x.textAlign = 'right'; x.font = F(400, 17); x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText($('credits').hidden ? '' : $('credits').textContent, L - 24, H - 12, L * .55);
+    c.toBlob(async b => {
+      if (!b) { message('La photo n’a pas pu être prise. Réessaie.', 3000); return; } const id = Date.now(); $('eclair').classList.remove('flash'); void $('eclair').offsetWidth; $('eclair').classList.add('flash');
+      try { await album.ecrire(id, b); const K = (await album.noms()).sort((a, b) => a - b); for (const k of K.slice(0, -40)) await album.effacer(k); message(`Photo prise ! Tu la retrouveras dans « Mes photos ».`, 2600); }
+      catch { serie = [[id, b]]; rang = 0; montrer(); $('album').hidden = false; }
+    }, 'image/jpeg', .92);
+  }
+  function montrer() {
+    if (url) URL.revokeObjectURL(url); url = null; const p = serie[rang]; for (const k of ['albImage', 'albAvant', 'albApres', 'albPartager', 'albGarder', 'albSuppr', 'albNum']) $(k).hidden = !p; $('albVide').hidden = !!p; if (!p) return;
+    url = URL.createObjectURL(p[1]); $('albImage').src = url; $('albNum').textContent = `${rang + 1} sur ${serie.length}`; $('albPartager').hidden = !navigator.canShare?.({ files: [fichier()] });
+  }
+  const fichier = () => { const [id, b] = serie[rang], d = new Date(id), n = v => String(v).padStart(2, '0'); return new File([b], `velo-${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())}-${n(d.getHours())}h${n(d.getMinutes())}${n(d.getSeconds())}.jpg`, { type: 'image/jpeg' }); };
+  async function ouvrir() { try { const K = (await album.noms()).sort((a, b) => b - a); serie = []; for (const k of K) serie.push([k, await album.lire(k)]); } catch { /* on garde celles en mémoire */ } rang = 0; montrer(); $('album').hidden = false; }
+  $('bPhoto').onclick = () => { demande = true; }; $('voirPhotos').onclick = $('bilanPhotos').onclick = ouvrir; $('albFermer').onclick = () => { $('album').hidden = true; };
+  $('albAvant').onclick = () => { rang = (rang + serie.length - 1) % serie.length; montrer(); }; $('albApres').onclick = () => { rang = (rang + 1) % serie.length; montrer(); };
+  $('albGarder').onclick = () => { const f = fichier(), a = el('a', { href: URL.createObjectURL(f), download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); message('Photo enregistrée dans Téléchargements.', 3000); };
+  $('albPartager').onclick = async () => { try { await navigator.share({ files: [fichier()] }); } catch (e) { if (e.name !== 'AbortError') message('Partage impossible ici : utilise « Enregistrer ».', 3500); } };
+  let sur = 0; $('albSuppr').onclick = async () => { const b = $('albSuppr'); if (Date.now() - sur > 3000) { sur = Date.now(); b.textContent = 'Confirmer ?'; setTimeout(() => { b.textContent = 'Supprimer'; }, 3000); return; } sur = 0; b.textContent = 'Supprimer'; await album.effacer(serie[rang][0]).catch(() => {}); serie.splice(rang, 1); rang = Math.min(rang, Math.max(0, serie.length - 1)); montrer(); };
+  return { cadrer, saisir };
+})();
+
+/* =====================================================================
    13. BOUCLE D'ANIMATION
    ===================================================================== */
 function redimensionner() { rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (innerHeight < 640 ? .13 : .09), innerWidth, innerHeight);   // remonte le cycliste au-dessus des panneaux
@@ -2399,7 +3080,7 @@ function calculerVitesse(watts, pente, dt) {   // physique du vélo : pente, rou
   return borne(v + force / m * dt, 0, 20);
 }
 const pA = V(0, 0, 0), pB = V(0, 0, 0), pC = V(0, 0, 0), pD = V(0, 0, 0), cote = V(0, 0, 0);
-let hautCam = 2.5, voieCam = 0, avant = performance.now(), anglePedale = 0, penche = 0, tHud = 0, images = 0, tImages = performance.now(), aAlleger = false;
+let hautCam = 2.5, voieCam = 0, avant = performance.now(), anglePedale = 0, penche = 0, tHud = 0, tCoeur = -1e9, images = 0, tImages = performance.now(), aAlleger = false;
 function image(t) {
   requestAnimationFrame(image);
   const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours || !$('accueil').hidden) return;
@@ -2430,9 +3111,10 @@ photos.avancer(etat.metres - 6.2, dt);
   // Caméra, dans le dos
   parcours.point(s - 6.2, pD); camera.position.copy(pD).addScaledVector(cote, 1.1); camera.position.y = (enPhoto ? pD.y : Math.max(pD.y, pA.y - .6)) + hautCam;
   parcours.point(s + 7, pC); camera.lookAt(pC.x + cote.x * 1.1, pC.y + hautCam - 1.35, pC.z + cote.z * 1.1);
+  vuesCam.placer(dt, t, s, dx / l, dz / l, enPhoto);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  meteo.avancer(dt, dx / l, dz / l);
+  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); spectateurs.suivre(t, s); son.suivre(t, dt, cad, s);
   const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   const ombres = !enPhoto && qualite.niveau < 2;
@@ -2441,8 +3123,10 @@ photos.avancer(etat.metres - 6.2, dt);
   if (soleil.castShadow !== ombres) soleil.castShadow = ombres;
   ombre.material.opacity = ombres && monde.geo ? .45 : 1;
   vent.value = t / 600;
+  panneaux.suivre(parcours, s);
   if (arche.visible) { matHalo.opacity = .3 + .14 * Math.sin(t / 170); if (s > posArche + 12) arche.visible = false; }
   texVagues.offset.set(t / 90000, t / 60000);
+  appareil.cadrer();
   if (photos.force <= 0) { camera.layers.enableAll(); rendu.render(scene, camera); }
   else {
     rendu.autoClear = false; rendu.clear();
@@ -2451,11 +3135,13 @@ photos.avancer(etat.metres - 6.2, dt);
     rendu.clearDepth(); camera.layers.set(1); rendu.render(scene, camera); rendu.autoClear = true;
   }
 
+  appareil.saisir();
   if (t - tHud > 200) {
     tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
     simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente);
     $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(etat.parcouru / 1000);
+    if (t - tCoeur > 1000) { tCoeur = t; dessinerCoeur($('coeur'), sortie?.points || []); }
     const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif';
   }
   // Si la tablette peine, on baisse un peu la finesse de l'image
@@ -2468,9 +3154,9 @@ photos.avancer(etat.metres - 6.2, dt);
 /* =====================================================================
    14. DÉMARRAGE
    ===================================================================== */
-changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); enregistrer(); }, 200);
+changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); son.compter(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
