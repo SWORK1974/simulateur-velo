@@ -72,7 +72,7 @@
   #profil { left: 206px; right: 330px; bottom: 82px; height: 114px; padding: 6px; }
   #simulation { left: 206px; right: 330px; bottom: 10px; height: 64px; display: flex; align-items: center; gap: 12px; }
   #simulation label { font-size: 13px; line-height: 1.2; flex: none; width: 112px; }
-  #simulation output { font-size: 24px; flex: none; width: 66px; text-align: right; }
+  #simulation output { font-size: 24px; flex: none; min-width: 66px; white-space: nowrap; text-align: right; }
   #curseur { flex: 1; min-width: 0; height: 44px; appearance: none; -webkit-appearance: none; background: transparent; touch-action: none; }
   #curseur::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: #46636e; }
   #curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -15px; border-radius: 50%; background: var(--accent); border: 4px solid #0f2430; }
@@ -89,7 +89,7 @@
   #ftp::-webkit-inner-spin-button { display: none; }
 
   /* Messages */
-  #message { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); max-width: min(560px, 80vw); padding: 14px 20px; border-radius: 12px; background: #fff7dc; color: #2a2410; font-weight: 500; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 5; }
+  #message { position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); max-width: min(560px, 80vw); padding: 14px 20px; border-radius: 12px; background: #fff7dc; color: #2a2410; font-weight: 500; text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 12; }
   #message.visible { opacity: 1; }
   .plein { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #0f2430; text-align: center; padding: 24px; z-index: 10; font-size: 18px; }
   .plein[hidden] { display: none; }
@@ -99,6 +99,33 @@
   #bilan dt { grid-row: 1; color: var(--doux); font-size: 14px; }
   #bilan dd { grid-row: 2; margin: 0; font-size: 32px; }
   #bilan button { background: var(--accent); color: #1d2a10; padding: 0 30px; min-height: 56px; }
+  #accueil { position: fixed; inset: 0; z-index: 8; background: #0f2430; display: grid; grid-template-rows: auto 1fr auto; padding: 14px 18px; gap: 12px; }
+  #accueil[hidden] { display: none; }
+  #accueil header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #accueil h1 { font-size: 24px; } #accueil h2 { font-size: 17px; margin-bottom: 8px; }
+  #colonnes { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(0, 1.25fr); gap: 16px; min-height: 0; }
+  #colonnes > section { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  .liste { grid-template-columns: minmax(0, 1fr); flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: grid; gap: 8px; align-content: start; padding: 3px; }
+  .carte { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; text-align: left; width: 100%; min-height: 76px; padding: 8px 12px; background: #18323f; font-weight: 400; }
+  .carte.seance { grid-template-columns: minmax(0, 1fr) 112px; min-height: 66px; }
+  .carte b { display: block; font-size: 16px; line-height: 1.2; } .carte small { color: var(--doux); font-size: 13px; line-height: 1.25; display: block; margin-top: 2px; }
+  .carte[aria-pressed="true"] { border-color: var(--accent); background: #26464f; box-shadow: inset 0 0 0 1px var(--accent); }
+  .carte canvas { width: 64px; height: 56px; display: block; }
+  .mini { display: flex; align-items: flex-end; gap: 1px; height: 38px; } .mini i { border-radius: 1px 1px 0 0; min-width: 1px; }
+  .suppr { min-height: 44px; width: 44px; padding: 0; font-size: 20px; background: transparent; border: 0; color: var(--doux); }
+  .ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+  .ligne > .carte:only-child { grid-column: 1 / -1; }
+  #filtres { display: flex; gap: 6px; overflow-x: auto; padding: 0 3px 8px; flex: none; touch-action: pan-x; }
+  #filtres button { min-height: 40px; padding: 0 13px; border-radius: 20px; font-size: 14px; white-space: nowrap; font-weight: 500; }
+  #filtres button[aria-pressed="true"] { background: var(--accent); color: #1d2a10; }
+  .ajouter { margin-top: 8px; border-style: dashed; background: transparent; flex: none; }
+  #capteurs { gap: 8px; } #capteurs .ble { min-height: 60px; flex: none; } #capteurs .ble span { font-size: 16px; }
+  #capteurs .rang { margin-top: 6px; } #ftp2 { white-space: nowrap; }
+  #accueil footer { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; border-top: 1px solid var(--trait); padding-top: 10px; }
+  #resume { color: var(--doux); } #resume b { color: var(--texte); }
+  #rouler { background: var(--accent); color: #1d2a10; border-color: transparent; font-size: 22px; min-height: 60px; padding: 0 54px; }
+  #rouler:active { background: #ffe27d; }
+  @media (max-width: 1000px) { #accueil { padding: 8px 12px; gap: 8px; } #colonnes { grid-template-columns: 206px minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; } #capteurs .ble { min-height: 50px; } .carte.seance { grid-template-columns: 1fr 78px; } #rouler { min-height: 52px; } #accueil h1 { font-size: 20px; } }
   #tourner { display: none; }
   @media (orientation: portrait) { #tourner { display: flex; } }
   @media (max-width: 1000px) {
@@ -143,16 +170,14 @@
   <button class="ble" id="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
   <button class="ble" id="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
-  <button id="importer">Importer GPX</button>
+  <button id="menu">Menu</button>
   <button id="pleinEcran">Plein écran</button>
-  <button id="vue" style="grid-column:1/-1">Vue : photos réelles</button>
-  <!-- pas de "accept" : Android griserait les fichiers .gpx -->
-  <input type="file" id="fichier" hidden>
+  <button id="vue" style="grid-column:1/-1">Vue</button>
 </section>
 
 <section class="panneau" id="carte" aria-label="Mini-carte"><canvas></canvas></section>
 <div id="credits" hidden>Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð</div>
-<section class="panneau" id="profil" aria-label="Profil d'altitude"><canvas></canvas></section>
+<section class="panneau" id="profil" aria-label="Profil d'altitude : touche pour te déplacer sur la boucle"><canvas></canvas></section>
 
 <section class="panneau" id="simulation">
   <label for="curseur">Simulation Watts<br><span id="infoSimu" style="color:var(--doux)">0 à 400 W</span></label>
@@ -177,11 +202,28 @@
   </div>
 </section>
 
+<main id="accueil" hidden>
+  <header><h1>Ma sortie du jour</h1><button id="pleinEcran2">Plein écran</button></header>
+  <div id="colonnes">
+    <section id="capteurs" aria-label="Capteurs">
+      <h2>Capteurs</h2>
+      <button class="ble" data-ble="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
+      <button class="ble" data-ble="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
+      <button class="ble" data-ble="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
+      <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
+    </section>
+    <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX</button></section>
+    <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
+  </div>
+  <footer><div id="resume"></div><button id="rouler">Rouler</button></footer>
+  <!-- pas de "accept" : Android griserait les fichiers .gpx et .zwo -->
+  <input type="file" id="fichier" multiple hidden><input type="file" id="fichierSeance" multiple hidden>
+</main>
 <div id="message" role="status"></div>
 <div class="plein" id="bilan" hidden>
   <h2>Séance terminée</h2>
   <dl class="num" id="bilanChiffres"></dl>
-  <button id="fermerBilan">Continuer à rouler</button>
+  <div style="display:flex;gap:12px"><button id="fermerBilan">Continuer à rouler</button><button id="bilanMenu" style="background:#21404e;color:var(--texte)">Retour au menu</button></div>
 </div>
 <div class="plein" id="chargement">Préparation du parcours…</div>
 <div class="plein" id="tourner">Tourne la tablette en mode paysage pour rouler.</div>
@@ -193,17 +235,44 @@
 const FICHIER_GPX = 'boucle-paladru.gpx';
 const POIDS_CYCLISTE = 70;      // en kg, sert au calcul de la vitesse
 const POIDS_VELO = 8;           // en kg
+// Couleurs du cycliste et du vélo (codes couleur : cherche « color picker » sur Internet)
+const TENUE = {
+  maillotHaut: '#5fb4e8', maillotBas: '#123a7a', bande: '#ffffff', cuissard: '#0d1a33', casque: '#f4f6f8', casqueTouche: '#1d5fb0',
+  chaussettes: '#ffffff', chaussures: '#f2f3f5', peau: '#c98f6b', velo: '#15181d', veloTouche: '#3f8fd2',
+};
 const WATTS_EN_PAUSE = 50;      // puissance demandée au Kickr en pause et à la fin
 
-// Chaque bloc : nom, durée en secondes, part de la FTP (1.05 = 105 %)
-const SEANCE = [
-  { nom: 'Échauffement', duree: 300, ftp: 0.55 },
-  ...[1, 2, 3, 4].flatMap(n => [
-    { nom: `Effort ${n} sur 4`, duree: 120, ftp: 1.05 },
-    { nom: `Récupération ${n} sur 4`, duree: 60, ftp: 0.50 },
-  ]),
-  { nom: 'Retour au calme', duree: 180, ftp: 0.45 },
+// SÉANCES. Trois briques pour en écrire :
+//   bloc('nom', secondes, part de la FTP)          ex. bloc('Effort', 120, 1.05)
+//   rampe('nom', secondes, départ, arrivée)        ex. rampe('Échauffement', 600, .45, .75)
+//   repeter(nombre, n => [blocs])
+const bloc = (nom, duree, ftp) => ({ nom, duree, ftp });
+const rampe = (nom, duree, ftp, fin) => ({ nom, duree, ftp, fin });
+const repeter = (n, blocs) => Array.from({ length: n }, (_, k) => blocs(k + 1, n)).flat();
+const chauffe = (min, fin = .72) => rampe('Échauffement', min * 60, .45, fin), calme = min => rampe('Retour au calme', min * 60, .6, .4);
+const serie = (n, nom, eff, p, rec, q = .5) => repeter(n, k => [bloc(`${nom} ${k} sur ${n}`, eff, p), ...(k < n ? [bloc('Récupération', rec, q)] : [])]);
+const LIBRE = { id: 'libre', nom: 'Roulage libre', type: 'Libre', info: 'Sans consigne : la résistance suit la pente', blocs: [{ nom: 'Roulage libre', duree: 36000, ftp: null }] };
+const PROGRAMMES = [
+  LIBRE,
+  { id: 'frac20', nom: 'Fractionné express', type: 'Seuil', info: '4 × 2 min à 105 %', blocs: [bloc('Échauffement', 300, .55), ...repeter(4, k => [bloc(`Effort ${k} sur 4`, 120, 1.05), bloc(`Récupération ${k} sur 4`, 60, .5)]), bloc('Retour au calme', 180, .45)] },
+  { id: 'recup30', nom: 'Récupération active', type: 'Récupération', info: 'Très facile, jambes souples', blocs: [rampe('Mise en route', 300, .4, .5), bloc('Souple', 1200, .52), rampe('Fin en douceur', 300, .5, .4)] },
+  { id: 'end45', nom: 'Endurance courte', type: 'Endurance', info: '35 min à 65 %', blocs: [chauffe(6, .65), bloc('Endurance', 2100, .65), calme(4)] },
+  { id: 'end60', nom: 'Endurance et vélocité', type: 'Endurance', info: 'Endurance + 6 × 1 min à cadence rapide', blocs: [chauffe(8, .68), bloc('Endurance', 900, .68), ...repeter(6, k => [bloc(`Vélocité ${k} sur 6 (100+ tr/min)`, 60, .72), bloc('Endurance', 120, .62)]), bloc('Endurance', 840, .68), calme(5)] },
+  { id: 'end90', nom: 'Endurance longue', type: 'Endurance', info: 'Paliers de 62 à 72 %', blocs: [chauffe(8, .62), ...repeter(3, k => [bloc(`Palier ${k}.1`, 600, .62), bloc(`Palier ${k}.2`, 480, .67), bloc(`Palier ${k}.3`, 360, .72)]), calme(10)] },
+  { id: 'tempo3x10', nom: 'Tempo 3 × 10', type: 'Tempo', info: '3 × 10 min à 82 %', blocs: [chauffe(8), ...serie(3, 'Tempo', 600, .82, 180, .55), calme(6)] },
+  { id: 'force5x4', nom: 'Force sous-max', type: 'Tempo', info: '5 × 4 min à 80 %, 50 à 60 tr/min', blocs: [chauffe(10), ...serie(5, 'Force lente (55 tr/min)', 240, .8, 150), calme(6)] },
+  { id: 'ss2x15', nom: 'Sweet spot 2 × 15', type: 'Tempo', info: '2 × 15 min à 90 %', blocs: [chauffe(10), ...serie(2, 'Sweet spot', 900, .9, 300), calme(6)] },
+  { id: 'ss3x12', nom: 'Sweet spot 3 × 12', type: 'Tempo', info: '3 × 12 min à 91 %', blocs: [chauffe(10), ...serie(3, 'Sweet spot', 720, .91, 240), calme(7)] },
+  { id: 'seuil4x8', nom: 'Seuil 4 × 8', type: 'Seuil', info: '4 × 8 min à 102 %', blocs: [chauffe(10, .8), ...serie(4, 'Seuil', 480, 1.02, 180), calme(8)] },
+  { id: 'seuil2x20', nom: 'Seuil 2 × 20', type: 'Seuil', info: '2 × 20 min à 97 %', blocs: [chauffe(12, .8), ...serie(2, 'Seuil', 1200, .97, 300), calme(8)] },
+  { id: 'overunder', nom: 'Sous et sur le seuil', type: 'Seuil', info: '3 × 9 min : 2 min à 94 %, 1 min à 107 %', blocs: [chauffe(10, .8), ...repeter(3, k => [...repeter(3, () => [bloc(`Bloc ${k} : dessous`, 120, .94), bloc(`Bloc ${k} : dessus`, 60, 1.07)]), ...(k < 3 ? [bloc('Récupération', 240, .5)] : [])]), calme(7)] },
+  { id: 'vo2_5x3', nom: 'VO2max 5 × 3', type: 'VO2max', info: '5 × 3 min à 116 %', blocs: [chauffe(12, .85), ...serie(5, 'VO2max', 180, 1.16, 180), calme(8)] },
+  { id: 'vo2_3030', nom: '30/30', type: 'VO2max', info: '2 × 10 fois 30 s à 120 %, 30 s facile', blocs: [chauffe(12, .85), ...repeter(2, k => [...repeter(10, n => [bloc(`Série ${k}, effort ${n} sur 10`, 30, 1.2), bloc('Récupération', 30, .5)]), ...(k < 2 ? [bloc('Repos entre séries', 240, .5)] : [])]), calme(8)] },
+  { id: 'vo2_4020', nom: '40/20', type: 'VO2max', info: '3 × 8 fois 40 s à 118 %, 20 s facile', blocs: [chauffe(12, .85), ...repeter(3, k => [...repeter(8, n => [bloc(`Série ${k}, effort ${n} sur 8`, 40, 1.18), bloc('Récupération', 20, .5)]), ...(k < 3 ? [bloc('Repos entre séries', 240, .5)] : [])]), calme(8)] },
+  { id: 'sprint8', nom: 'Sprints courts', type: 'Sprint', info: '8 × 15 s à 170 %, repos complet', blocs: [chauffe(12, .8), ...serie(8, 'Sprint', 15, 1.7, 165), calme(8)] },
+  { id: 'anaero6', nom: 'Puissance 1 minute', type: 'Sprint', info: '6 × 1 min à 135 %', blocs: [chauffe(12, .85), ...serie(6, 'Effort', 60, 1.35, 240), calme(8)] },
 ];
+const DIFFICULTE_PENTE = 1;     // roulage libre : 1 = pente réelle, 0.5 = moitié moins dure
 
 /* =====================================================================
    2. PETITS OUTILS
@@ -323,6 +392,8 @@ function construireParcours(points) {
   if (x.length < 4) throw new Error('Ce parcours est trop court.');
   const ecart = Math.hypot(x[0] - x.at(-1), z[0] - z.at(-1));
 
+  const allerRetour = ecart > 300;   // parcours qui ne boucle pas : on revient par le même chemin
+  if (allerRetour) for (let i = x.length - 2; i > 0; i--) { x.push(x[i]); y.push(y[i]); z.push(z[i]); }
   let r = reechantillonner(x, y, z, 5);
   if (r.L < 300) throw new Error('Ce parcours est trop court (moins de 300 m).');
   r = reechantillonner(lisserBoucle(r.X, 2.2), lisserBoucle(r.Y, 45 / r.pas), lisserBoucle(r.Z, 2.2), 5);
@@ -384,7 +455,7 @@ function construireParcours(points) {
   };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < N; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
-  return { X, Y, Z, N, L, pas, pente, leve, dPlus, ecart, point, proche, versXZ, versLatLon, ech, X17, Y17, x0, x1, z0, z1, y0, y1 };
+  return { X, Y, Z, N, L, pas, pente, leve, dPlus, ecart, allerRetour, point, proche, versXZ, versLatLon, ech, X17, Y17, x0, x1, z0, z1, y0, y1 };
 }
 
 /* =====================================================================
@@ -716,7 +787,7 @@ function construireMonde(p, geo) {
   }
 
   // Route, par tronçons de 60 points
-  const troncons = [], repetition = p.L / Math.round(p.L / 12), LARG = 3;
+  const troncons = [], repetition = p.L / Math.round(p.L / 12), LARG = 2.75;
   for (let deb = 0; deb < p.N; deb += 60) {
     const fin = Math.min(deb + 60, p.N), pos = [], nor = [], uv = [], idx = [];
     for (let k = deb; k <= fin; k++) {
@@ -885,46 +956,97 @@ function construireMonde(p, geo) {
    ===================================================================== */
 const avatar = new THREE.Group(); scene.add(avatar);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, ...o });
-const mPeau = mat('#dba27e'), mMaillot = mat('#ff7a2f'), mCuissard = mat('#1c2733'), mCadre = mat('#f3f5f4'), mNoir = mat('#20252a'), mBlanc = mat('#ffffff');
+const mat = (color, roughness = .8, plus = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...plus });
 const corps = new THREE.Group(); avatar.add(corps);
 const AXE_Y = V(0, 1, 0), tmpA = V(0, 0, 0);
-function tube(r1, r2, materiau, parent = corps) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, 1, 8), materiau); parent.add(m); return m; }
-function relier(m, a, b) { tmpA.subVectors(b, a); const l = tmpA.length(); m.position.copy(a).addScaledVector(tmpA, .5); m.scale.y = l; m.quaternion.setFromUnitVectors(AXE_Y, tmpA.divideScalar(l)); }
-function boule(r, materiau, p, sx = 1, sy = 1, sz = 1) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 9), materiau); m.position.copy(p); m.scale.set(sx, sy, sz); corps.add(m); return m; }
-const PEDALIER = V(0, .28, -.07), SELLE = V(0, .97, -.27), DIRECTION = V(0, .86, .35), ROUE_AR = V(0, .34, -.5), ROUE_AV = V(0, .34, .5);
-const roues = [ROUE_AR, ROUE_AV].map(p => {
-  const g = new THREE.Group(); g.position.copy(p); corps.add(g);
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(.32, .022, 6, 28).rotateY(Math.PI / 2), mNoir));
-  for (let i = 0; i < 6; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(.008, .62, .012), mat('#aeb7bb')); r.rotation.x = i * Math.PI / 6; g.add(r); }
+const poser = (geo, materiau, p = V(0, 0, 0), parent = corps) => { const m = new THREE.Mesh(geo, materiau); m.position.copy(p); parent.add(m); return m; };
+// Membre : profil [position de 0 à 1, rayon] tourné autour de son axe, donc avec des muscles
+function membre(profil, materiau) { return poser(new THREE.LatheGeometry(new THREE.SplineCurve(profil.map(([t, q]) => new THREE.Vector2(q, t - .5))).getPoints(18), 18), materiau); }
+function relier(m, a, b) { tmpA.subVectors(b, a); const l = tmpA.length(); m.position.copy(a).addScaledVector(tmpA, .5); m.scale.y = l; m.quaternion.setFromUnitVectors(AXE_Y, tmpA.divideScalar(l)); return m; }
+const tube = (q, materiau, a, b, plat = 1) => { const m = relier(membre([[0, q], [.5, q], [1, q]], materiau), a, b); m.scale.x = plat; return m; };
+const boule = (q, materiau, p, sx = 1, sy = 1, sz = 1) => { const m = poser(new THREE.SphereGeometry(q, 24, 18), materiau, p); m.scale.set(sx, sy, sz); return m; };
+const courbe = (pts, q, materiau, parent) => poser(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, q, 10), materiau, undefined, parent);
+// Volume passant par des sections ovales [y, z, demi-largeur, demi-épaisseur]
+function volume(sections, materiau) {
+  const n = 32, N = 40, pos = [], uv = [], idx = [], P = new THREE.CatmullRomCurve3(sections.map(q => V(0, q[0], q[1]))), larg = new THREE.SplineCurve(sections.map(q => new THREE.Vector2(q[2], q[3])));
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, c = P.getPoint(t), g = P.getTangent(t), e = larg.getPoint(t);
+    for (let j = 0; j <= n; j++) { const a = j / n * 2 * Math.PI, x = Math.sin(a) * Math.max(.002, e.x), y = -Math.cos(a) * Math.max(.002, e.y); pos.push(x, c.y + g.z * y, c.z - g.y * y); uv.push(j / n, t); if (i < N && j < n) { const k = i * (n + 1) + j; idx.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } }
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  return poser(geo, materiau);
+}
+const mPeau = mat(TENUE.peau, .6), mCuissard = mat(TENUE.cuissard, .62), mHaut = mat(TENUE.maillotHaut, .75), mBande = mat(TENUE.bande, .7), mChaussette = mat(TENUE.chaussettes, .9), mChaussure = mat(TENUE.chaussures, .3);
+const mCadre = mat(TENUE.velo, .28, { metalness: .25 }), mTouche = mat(TENUE.veloTouche, .3), mNoir = mat('#17191c', .7), mPneu = mat('#1b1c1e', .95), mMetal = mat('#9aa1a7', .3, { metalness: .6 }), mCasque = mat(TENUE.casque, .3), mCasque2 = mat(TENUE.casqueTouche, .3);
+// Maillot : dégradé, bandes fines, poches du dos, coutures et plis du tissu
+const texMaillot = toile(1024, 1024, x => {
+  const d = x.createLinearGradient(0, 1024, 0, 0); d.addColorStop(0, TENUE.maillotBas); d.addColorStop(.38, TENUE.maillotBas); d.addColorStop(.85, TENUE.maillotHaut); d.addColorStop(1, TENUE.maillotHaut); x.fillStyle = d; x.fillRect(0, 0, 1024, 1024);
+  x.strokeStyle = TENUE.bande; x.lineCap = 'round'; for (const [y, e] of [[470, 16], [508, 7], [532, 4]]) { x.lineWidth = e; x.beginPath(); x.moveTo(0, y + 90); x.quadraticCurveTo(512, y - 120, 1024, y + 90); x.stroke(); }
+  x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 3; x.strokeRect(330, 690, 364, 190); for (const k of [451, 573]) { x.beginPath(); x.moveTo(k, 690); x.lineTo(k, 880); x.stroke(); }
+  x.fillStyle = 'rgba(255,255,255,.12)'; x.fillRect(330, 684, 364, 8);
+  x.lineWidth = 2; for (const k of [230, 794]) { x.beginPath(); x.moveTo(k, 0); x.lineTo(k, 1024); x.stroke(); }
+  for (let i = 0; i < 46; i++) { const a = hasard(i, 61) * 1024, b = 120 + hasard(i, 62) * 780, l = 50 + hasard(i, 63) * 130; x.strokeStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.09)'; x.lineWidth = 7 + hasard(i, 64) * 12; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l / 2, b + 24 * (hasard(i, 65) - .5), a + l, b + 30 * (hasard(i, 66) - .5)); x.stroke(); }
+});
+
+// --- Vélo de course aéro
+const PEDALIER = V(0, .275, -.07), SELLE = V(0, .985, -.275), ROUE_AR = V(0, .34, -.49), ROUE_AV = V(0, .34, .5), TIGE = V(0, .78, -.225), DIR_H = V(0, .87, .335), DIR_B = V(0, .73, .375);
+const roues = [ROUE_AR, ROUE_AV].map((p, k) => {
+  const g = new THREE.Group(); g.position.copy(p); corps.add(g); const axe = geo => geo.rotateZ(Math.PI / 2);
+  poser(new THREE.TorusGeometry(.325, .0145, 10, 56).rotateY(Math.PI / 2), mPneu, undefined, g);
+  poser(axe(new THREE.LatheGeometry([[.262, 0], [.275, .009], [.3, .013], [.318, .012], [.318, -.012], [.3, -.013], [.275, -.009], [.262, 0]].map(q => new THREE.Vector2(...q)), 56)), mCadre, undefined, g);   // jante haute
+  poser(axe(new THREE.CylinderGeometry(.018, .018, .1, 14)), mNoir, undefined, g); poser(new THREE.TorusGeometry(.066, .008, 4, 30).rotateY(Math.PI / 2), mMetal, V(.045, 0, 0), g);   // moyeu, disque de frein
+  for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * Math.PI, m = poser(new THREE.BoxGeometry(.0022, .25, .004), mNoir, V((i % 2 ? 1 : -1) * .013, Math.cos(a) * .143, Math.sin(a) * .143), g); m.rotation.x = a; }
+  if (!k) poser(axe(new THREE.CylinderGeometry(.026, .055, .036, 24)), mMetal, V(-.045, 0, 0), g);   // cassette
+  for (const a of [.4, 3.6]) { const m = poser(new THREE.TorusGeometry(.291, .0135, 6, 14, .5), mTouche, undefined, g); m.rotation.set(a, Math.PI / 2, 0, 'XYZ'); m.scale.z = 1.02; }
   return g;
 });
-for (const [a, b, r] of [[PEDALIER, V(0, .8, -.22), .02], [PEDALIER, DIRECTION, .026], [V(0, .8, -.22), DIRECTION, .02], [PEDALIER, ROUE_AR, .013], [V(0, .8, -.22), ROUE_AR, .012], [DIRECTION, ROUE_AV, .017], [V(0, .8, -.22), SELLE, .015], [DIRECTION, V(0, .98, .4), .016]]) relier(tube(r, r, mCadre), a, b);
-relier(tube(.015, .015, mNoir), V(-.21, .99, .42), V(.21, .99, .42));
-boule(.1, mNoir, SELLE, .75, .3, 1.35);
-const EPAULES = V(0, 1.4, .17), BASSIN = V(0, 1.04, -.24);
-const buste = tube(.15, .19, mMaillot); relier(buste, BASSIN, EPAULES); buste.scale.z = .72;
-boule(.155, mCuissard, BASSIN, 1.08, .85, 1);
-boule(.19, mMaillot, EPAULES, 1.06, .62, .72);
-const bande = tube(.172, .178, mBlanc); relier(bande, V(0, 1.2, -.06), V(0, 1.25, -.005)); bande.scale.z = .75;
-relier(tube(.05, .05, mPeau), EPAULES, V(0, 1.56, .27));
-boule(.1, mPeau, V(0, 1.6, .3), .9, 1.1, 1);
-boule(.128, mBlanc, V(0, 1.645, .285), .9, .78, 1.2);
-boule(.06, mMaillot, V(0, 1.7, .2), 1.1, .6, 1.4);
+tube(.034, mCadre, PEDALIER, V(0, .76, .355), .62); tube(.024, mCadre, TIGE, DIR_H, .7); tube(.03, mCadre, PEDALIER, TIGE, .55); tube(.027, mCadre, DIR_B, V(0, .885, .33), .8); tube(.02, mCadre, TIGE, V(0, .95, -.262), .5);
+tube(.0345, mTouche, V(0, .47, .102), V(0, .56, .182), .635);
 for (const c of [-1, 1]) {
-  const ep = V(c * .18, 1.4, .17), co = V(c * .235, 1.2, .3), ma = V(c * .2, 1.03, .47);
-  relier(tube(.05, .042, mMaillot), ep, co); relier(tube(.036, .03, mPeau), co, ma); boule(.042, mNoir, ma);
+  tube(.012, mCadre, V(c * .035, .28, -.12), V(c * .062, .34, -.485), .8); tube(.009, mCadre, V(c * .018, .64, -.2), V(c * .06, .345, -.485), .8);
+  tube(.017, mCadre, V(c * .028, .72, .38), V(c * .055, .35, .497), .5);
+  courbe([V(0, .955, .4), V(c * .11, .957, .405), V(c * .185, .957, .425), V(c * .197, .955, .49), V(c * .2, .915, .535), V(c * .205, .85, .52), V(c * .207, .825, .45)], .0125, mNoir);
+  relier(membre([[0, .015], [.6, .019], [1, .012]], mNoir), V(c * .198, .957, .47), V(c * .2, 1.005, .555)); tube(.006, mMetal, V(c * .2, .98, .555), V(c * .203, .87, .575));
 }
-const jambes = [-1, 1].map(c => ({ c, cuisse: tube(.085, .058, mCuissard), genou: boule(.058, mPeau, V(0, 0, 0)), mollet: tube(.055, .036, mPeau), pied: boule(.05, mBlanc, V(0, 0, 0), .85, .75, 2.3), manivelle: tube(.014, .014, mNoir) }));
-const ombre = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .28, depthWrite: false }));
-ombre.scale.set(.3, 1, .85); ombre.position.y = .04; avatar.add(ombre);
+tube(.018, mCadre, DIR_H, V(0, .955, .41), 1.1); poser(new THREE.BoxGeometry(.05, .012, .075), mNoir, V(0, .985, .47));   // potence, compteur
+boule(.1, mNoir, V(0, .985, -.32), .72, .2, .8); boule(.06, mNoir, V(0, .983, -.2), .42, .28, 1.9);
+for (const [a, b] of [[V(0, .37, .03), V(0, .54, .17)], [V(0, .4, -.075), V(0, .6, -.135)]]) { const m = relier(membre([[0, .03], [.05, .036], [.7, .036], [.8, .022], [.93, .022], [1, .012]], mat('#e9edf0', .45)), a, b); m.position.z += .035; }
+poser(new THREE.TorusGeometry(.092, .009, 6, 44).rotateY(Math.PI / 2), mNoir, PEDALIER.clone().setX(-.058)); tube(.0035, mMetal, V(-.056, .365, -.06), V(-.045, .385, -.49)); tube(.0035, mMetal, V(-.056, .185, -.08), V(-.047, .25, -.475));
+relier(membre([[0, .012], [.5, .009], [1, .014]], mNoir), V(-.055, .31, -.5), V(-.05, .2, -.46));
+poser(new THREE.BoxGeometry(.032, .05, .018), new THREE.MeshStandardMaterial({ color: '#c81d1d', emissive: '#ff2a1a', emissiveIntensity: 1.6 }), V(0, .8, -.262));   // feu arrière
+
+// --- Cycliste, buste penché, mains sur les cocottes
+volume([[.985, -.33, .06, .05], [1.02, -.305, .148, .115], [1.1, -.235, .15, .118], [1.2, -.12, .146, .112], [1.3, .02, .166, .118], [1.375, .15, .182, .112], [1.415, .24, .135, .085], [1.44, .3, .064, .062]], new THREE.MeshStandardMaterial({ map: texMaillot, roughness: .78 }));
+volume([[.955, -.26, .1, .1], [.985, -.285, .147, .125], [1.03, -.29, .152, .122], [1.065, -.262, .15, .119]], mCuissard);
+for (const c of [-1, 1]) {
+  boule(.1, mCuissard, V(c * .072, .99, -.3), .95, 1, .98);
+  const ep = V(c * .158, 1.365, .185), co = V(c * .222, 1.155, .3), ma = V(c * .2, 1.022, .5);
+  boule(.0655, mHaut, ep.clone().add(V(-c * .008, -.004, 0)), 1, .92, 1.08);
+  relier(membre([[0, .066], [.35, .06], [.8, .05], [1, .046]], mHaut), ep, ep.clone().lerp(co, .78)); tube(.0475, mBande, ep.clone().lerp(co, .74), ep.clone().lerp(co, .79));
+  relier(membre([[0, .045], [.6, .042], [1, .038]], mPeau), ep.clone().lerp(co, .7), co); boule(.039, mPeau, co);
+  relier(membre([[0, .037], [.25, .042], [.7, .03], [1, .024]], mPeau), co, ma); const main = boule(.036, mNoir, ma.clone().add(V(0, -.002, .025)), .85, .75, 1.4); main.rotation.x = -.3;
+}
+relier(membre([[0, .06], [.5, .052], [1, .053]], mPeau), V(0, 1.42, .27), V(0, 1.52, .345));
+boule(.09, mPeau, V(0, 1.565, .375), .88, 1.12, 1); boule(.091, mat('#3a2a20', .95), V(0, 1.578, .362), .92, .98, .98); boule(.05, mNoir, V(0, 1.575, .44), 1.5, .5, .7);   // tête, lunettes
+const casque = volume([[1.585, .19, .03, .02], [1.6, .215, .068, .05], [1.612, .27, .096, .07], [1.622, .35, .105, .078], [1.622, .43, .09, .066], [1.612, .49, .045, .035], [1.608, .505, .01, .01]], mCasque); casque.rotation.x = 0;
+for (const c of [-1, 0, 1]) courbe([V(c * .036, 1.648 - Math.abs(c) * .006, .222), V(c * .05, 1.686 - Math.abs(c) * .012, .3), V(c * .05, 1.7 - Math.abs(c) * .012, .38), V(c * .035, 1.675, .45)], .0075, c ? mNoir : mCasque2);
+const jambes = [-1, 1].map(c => ({
+  c, cuisse: membre([[0, .088], [.2, .092], [.55, .078], [1, .06]], mCuissard), bord: membre([[0, .0615], [.5, .0615], [1, .0605]], mBande), bas: membre([[0, .06], [.5, .053], [1, .05]], mPeau),
+  genou: boule(.05, mPeau, V(0, 0, 0)), mollet: membre([[0, .047], [.14, .05], [.32, .058], [.6, .042], [1, .031]], mPeau), chaussette: membre([[0, .041], [.1, .042], [.6, .035], [1, .035]], mChaussette),
+  pied: (() => { const g = new THREE.Group(); corps.add(g); const a = poser(new THREE.SphereGeometry(.05, 20, 14), mChaussure, V(0, .012, .02), g); a.scale.set(.78, .72, 2.55); const b = poser(new THREE.SphereGeometry(.045, 16, 12), mChaussure, V(0, .03, -.06), g); b.scale.set(.8, 1.05, 1.1); const e = poser(new THREE.BoxGeometry(.068, .012, .235), mNoir, V(0, -.024, .02), g); return g; })(),
+  manivelle: membre([[0, .016], [.5, .011], [1, .013]], mNoir), pedale: poser(new THREE.BoxGeometry(.07, .014, .06), mNoir),
+}));
+const ombre = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: toile(128, 128, x => { const d = x.createRadialGradient(64, 64, 6, 64, 64, 64); d.addColorStop(0, 'rgba(0,0,0,.62)'); d.addColorStop(.45, 'rgba(0,0,0,.36)'); d.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = d; x.fillRect(0, 0, 128, 128); }), transparent: true, depthWrite: false }));
+ombre.scale.set(.42, 1, 1.05); ombre.position.y = .04; avatar.add(ombre);
 function pedaler(angle) {
   for (const j of jambes) {
-    const a = angle + (j.c < 0 ? 0 : Math.PI), axe = V(j.c * .07, PEDALIER.y, PEDALIER.z), ped = V(j.c * .11, PEDALIER.y + .17 * Math.cos(a), PEDALIER.z + .17 * Math.sin(a));
-    const h = V(j.c * .095, 1.02, -.24), ch = V(j.c * .11, ped.y + .1, ped.z - .05), D = tmpA.subVectors(ch, h).length(), ux = tmpA.y / D, uz = tmpA.z / D;
-    const l1 = .44, l2 = .46, k = (l1 * l1 - l2 * l2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, l1 * l1 - k * k));   // position du genou
-    const g = V(j.c * .115, h.y + ux * k + uz * e, h.z + uz * k - ux * e);
-    relier(j.cuisse, h, g); relier(j.mollet, g, ch); relier(j.manivelle, axe, V(j.c * .07, ped.y, ped.z)); j.genou.position.copy(g); j.pied.position.set(ch.x, ch.y - .055, ch.z + .05);
+    const a = angle + (j.c < 0 ? 0 : Math.PI), px = j.c * .072, y = PEDALIER.y + .17 * Math.cos(a), z = PEDALIER.z + .17 * Math.sin(a), cheville = -.12 - .16 * Math.sin(a + .6);   // la pointe du pied suit le cycle
+    const h = V(j.c * .082, 1.0, -.262), ch = V(j.c * .105, y + .105, z - .075), D = tmpA.subVectors(ch, h).length(), uy = tmpA.y / D, uz = tmpA.z / D;
+    const l1 = .445, l2 = .435, k = (l1 * l1 - l2 * l2 + D * D) / (2 * D), e = Math.sqrt(Math.max(0, l1 * l1 - k * k)), g = V(j.c * .1, h.y + uy * k + uz * e, h.z + uz * k - uy * e);   // position du genou
+    const p = (u, v, t) => u.clone().lerp(v, t);
+    relier(j.cuisse, h, p(h, g, .74)); relier(j.bord, p(h, g, .725), p(h, g, .765)); relier(j.bas, p(h, g, .73), g); j.genou.position.copy(g);
+    relier(j.mollet, g, ch); relier(j.chaussette, p(g, ch, .6), p(g, ch, 1.03)); j.pied.position.set(j.c * .108, y + .045, z + .002); j.pied.rotation.x = -cheville;
+    relier(j.manivelle, V(px, PEDALIER.y, PEDALIER.z), V(px, y, z)); j.pedale.position.set(j.c * .108, y + .005, z);
   }
 }
 pedaler(0);
@@ -946,7 +1068,7 @@ arche.add(new THREE.Mesh(new THREE.PlaneGeometry(5, 1.72).rotateY(Math.PI).trans
 let posArche = 0;
 function montrerArche(watts, nom, couleur) {
   const x = toileArche.getContext('2d'); x.clearRect(0, 0, 512, 176); x.fillStyle = 'rgba(12,30,40,.92)'; x.beginPath(); x.roundRect(4, 4, 504, 168, 26); x.fill();
-  x.textAlign = 'center'; x.fillStyle = couleur; x.font = '700 96px "Roboto Condensed", "Arial Narrow", sans-serif'; x.fillText(watts + ' W', 256, 96);
+  x.textAlign = 'center'; x.fillStyle = couleur; x.font = '700 96px "Roboto Condensed", "Arial Narrow", sans-serif'; x.fillText(watts, 256, 96);
   x.fillStyle = '#fff'; x.font = '500 40px Roboto, sans-serif'; x.fillText(nom, 256, 150, 480); texArche.needsUpdate = true;
   const lueur = couleur === '#9fb0b6' ? '#5fe6ff' : couleur;   // le gris n'éclaire pas : cyan pour les blocs faciles
   matArche.color.set(lueur); matHalo.color.set(lueur);
@@ -958,11 +1080,12 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const etat = { metres: 0, vitesse: 0, simu: 0 };
+const VERSION = 'v7';
+const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
 const frais = (a, ms = 3500) => a.pret && performance.now() - a.recu < ms;
-function afficher(a, code, texte) { a.bouton.dataset.etat = code; a.bouton.querySelector('small').textContent = texte; }
+function afficher(a, code, texte) { for (const b of [a.bouton, document.querySelector(`[data-ble="${a.bouton.id}"]`)]) { b.dataset.etat = code; b.querySelector('small').textContent = texte; } }
 
 // --- Wahoo Kickr (FTMS) : une commande à la fois, on attend toujours la réponse
 const ftms = { point: null, attente: null, file: Promise.resolve(), min: 0, max: 1500, voulu: null, envoye: null, occupe: false };
@@ -996,6 +1119,17 @@ async function regulerKickr() {   // n'envoie que la dernière cible voulue, mê
 }
 function viserPuissance(w) { ftms.voulu = w; regulerKickr(); }
 
+// Roulage libre : le Kickr reproduit la pente de la route
+let penteEnvoyee = null, tPente = 0;
+function simulerPente(pente) {
+  const libre = w.phase === 'marche' && SEANCE[w.bloc].ftp === null, t = performance.now();
+  if (!libre || !kickr.pret) { penteEnvoyee = null; return; }
+  const g = Math.round(borne(pente * 100 * DIFFICULTE_PENTE, -15, 15) * 10) / 10;
+  if (t - tPente < 1500 || (penteEnvoyee !== null && Math.abs(g - penteEnvoyee) < .3)) return;
+  tPente = t; penteEnvoyee = g; ftms.envoye = null;
+  const o = new Uint8Array(7), v = new DataView(o.buffer); v.setUint8(0, 0x11); v.setInt16(1, 0, true); v.setInt16(3, Math.round(g * 100), true); v.setUint8(5, 40); v.setUint8(6, 51);   // vent, pente, roulement, air
+  commandeFtms([...o]).then(() => { if (kickr.pret && penteEnvoyee !== null) afficher(kickr, 'ok', `Pente ${virgule(g)} %`); }, () => { penteEnvoyee = null; });
+}
 async function preparerKickr(serveur) {
   const service = await serveur.getPrimaryService(0x1826), point = await service.getCharacteristic(0x2AD9);
   await point.startNotifications();
@@ -1099,55 +1233,70 @@ function lireEffort() {
 /* =====================================================================
    9. ENTRAÎNEMENT
    ===================================================================== */
-const DUREE = SEANCE.reduce((s, b) => s + b.duree, 0);
+let SEANCE = PROGRAMMES[1].blocs, DUREE = 1, barres = [], programme = PROGRAMMES[1];
 const w = { phase: 'pret', bloc: 0, ecoule: 0, intensite: 100, ftp: borne(parseInt(memoire.lire('ftp', '200')) || 200, 50, 500), dernier: 0, total: 0, joules: 0, metres0: 0, bpmSomme: 0, bpmTemps: 0 };
-const cibleBloc = b => Math.round(w.ftp * b.ftp * w.intensite / 100);
-const barres = SEANCE.map(b => { const d = document.createElement('div'); d.style.cssText = `flex:${b.duree} 0 0;height:${b.ftp / 1.1 * 100}%;background:${couleurZone(b.ftp)}`; $('graphe').append(d); return d; });
-const repere = document.createElement('i'); $('graphe').append(repere);
+const niveau = (b, t = 0) => b.ftp === null ? null : b.fin == null ? b.ftp : b.ftp + (b.fin - b.ftp) * borne(t / b.duree, 0, 1);   // part de la FTP, rampes comprises
+const cibleBloc = (b, t = 0) => b.ftp === null ? null : Math.round(w.ftp * niveau(b, t) * w.intensite / 100);   // null = libre
+const cibleActuelle = () => cibleBloc(SEANCE[w.bloc], w.ecoule);
+function dessinerBlocs(boite, blocs, haut = 1.1) {   // petit graphique d'une séance
+  const max = Math.max(haut, ...blocs.map(b => Math.max(b.ftp ?? .5, b.fin ?? 0)));
+  return blocs.map(b => {
+    const d = document.createElement(boite.id === 'graphe' ? 'div' : 'i'), a = b.ftp ?? .5, z = b.fin ?? a, m = Math.max(a, z);
+    d.style.cssText = `flex:${b.duree} 0 0;height:${m / max * 100}%;background:${b.ftp === null ? '#5c93a8' : couleurZone((a + z) / 2)};` + (a === z ? '' : `clip-path:polygon(0 ${(1 - a / m) * 100}%,100% ${(1 - z / m) * 100}%,100% 100%,0 100%)`);
+    boite.append(d); return d;
+  });
+}
+function chargerSeance(prog) {
+  programme = prog; SEANCE = prog.blocs; DUREE = SEANCE.reduce((x, b) => x + b.duree, 0);
+  $('graphe').replaceChildren(); $('graphe').style.gap = SEANCE.length > 30 ? '0' : '2px'; barres = dessinerBlocs($('graphe'), SEANCE); $('graphe').append(repere);
+  Object.assign(w, { phase: 'pret', bloc: 0, ecoule: 0, intensite: 100, total: 0, joules: 0, bpmSomme: 0, bpmTemps: 0 }); ftms.voulu = null; $('bilan').hidden = true; majSeance();
+}
+const repere = document.createElement('i');
 
-function entrerBloc() { const b = SEANCE[w.bloc], c = cibleBloc(b); viserPuissance(c); montrerArche(c, b.nom, couleurZone(b.ftp * w.intensite / 100)); }
+function entrerBloc() { const b = SEANCE[w.bloc], c = cibleBloc(b, w.ecoule); viserPuissance(c); if (parcours) montrerArche(c === null ? 'Libre' : c + ' W', b.nom, c === null ? '#5fe6ff' : couleurZone(niveau(b) * w.intensite / 100)); }
 function blocSuivant(reste = 0) {
   if (w.bloc + 1 >= SEANCE.length) { w.total -= reste; terminer(); return false; }
   w.bloc++; w.ecoule = reste; entrerBloc(); return true;
 }
 function terminer() {
-  w.phase = 'fini'; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran();
-  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.metres - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
+  w.phase = 'fini'; w.bloc = SEANCE.length - 1; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran();
+  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
   $('bilanChiffres').innerHTML = lignes.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bilan').hidden = false; majSeance();
 }
 function avancerSeance() {   // basé sur l'heure réelle : reste juste même si l'affichage ralentit
   const t = performance.now(), dt = (t - w.dernier) / 1000; w.dernier = t; if (w.phase !== 'marche') return;
   w.ecoule += dt; w.total += dt; w.joules += lireEffort().watts * dt; if (frais(cardio, 6000) && cardio.bpm) { w.bpmSomme += cardio.bpm * dt; w.bpmTemps += dt; }
   while (w.phase === 'marche' && w.ecoule >= SEANCE[w.bloc].duree) blocSuivant(w.ecoule - SEANCE[w.bloc].duree);
+  if (w.phase === 'marche' && SEANCE[w.bloc].fin != null) viserPuissance(cibleActuelle());   // rampe : la cible évolue en continu
 }
 function majSeance() {
   const b = SEANCE[w.bloc], s = SEANCE[w.bloc + 1], pause = w.phase === 'pause';
-  $('cible').textContent = (w.phase === 'fini' ? '--' : cibleBloc(b)) + ' W'; $('chrono').textContent = w.phase === 'fini' ? '0:00' : mmss(b.duree - w.ecoule);
+  $('cible').textContent = w.phase === 'fini' ? '-- W' : b.ftp === null ? 'Libre' : cibleActuelle() + ' W'; $('chrono').textContent = w.phase === 'fini' ? '0:00' : programme.id === 'libre' ? mmss(Math.floor(w.total)) : mmss(b.duree - w.ecoule);
   $('nomBloc').textContent = { pret: 'Prêt : ' + b.nom.toLowerCase(), marche: b.nom, pause: 'En pause', fini: 'Séance terminée' }[w.phase];
   const passe = SEANCE.slice(0, w.bloc).reduce((x, y) => x + y.duree, 0) + w.ecoule;
-  $('blocSuivant').textContent = w.phase === 'fini' ? '' : (s ? `Ensuite ${cibleBloc(s)} W` : 'Dernier bloc') + `, reste ${mmss(DUREE - passe)}`;
+  $('blocSuivant').textContent = w.phase === 'fini' ? '' : programme.id === 'libre' ? 'La résistance suit la pente' : (s ? `Ensuite ${s.ftp === null ? 'libre' : cibleBloc(s) + ' W'}` : 'Dernier bloc') + `, reste ${mmss(DUREE - passe)}`;
   $('demarrer').textContent = { pret: 'Démarrer', marche: 'Pause', pause: 'Reprendre', fini: 'Recommencer' }[w.phase];
-  $('passer').disabled = !(w.phase === 'marche' || pause); $('vIntensite').textContent = w.intensite + ' %';
+  $('passer').disabled = !(w.phase === 'marche' || pause); $('passer').textContent = s ? 'Passer le bloc' : 'Terminer'; $('vIntensite').textContent = w.intensite + ' %';
   barres.forEach((d, i) => d.classList.toggle('actif', i === w.bloc)); repere.style.left = passe / DUREE * 100 + '%';
 }
-function recalculerCible() { if (w.phase === 'marche') viserPuissance(cibleBloc(SEANCE[w.bloc])); majSeance(); }
-function changerFtp(v) { w.ftp = borne(Math.round(v) || 200, 50, 500); $('ftp').value = w.ftp; memoire.ecrire('ftp', w.ftp); recalculerCible(); }
+function recalculerCible() { if (w.phase === 'marche') viserPuissance(cibleActuelle()); majSeance(); }
+function changerFtp(v) { w.ftp = borne(Math.round(v) || 200, 50, 500); $('ftp').value = w.ftp; $('ftp2').textContent = w.ftp + ' W'; memoire.ecrire('ftp', w.ftp); recalculerCible(); }
 
 $('demarrer').onclick = () => {
   avancerSeance();
   if (w.phase === 'marche') { w.phase = 'pause'; viserPuissance(WATTS_EN_PAUSE); }
   else {
     garderEcran();
-    if (w.phase === 'pause') { w.phase = 'marche'; viserPuissance(cibleBloc(SEANCE[w.bloc])); }
-    else { Object.assign(w, { phase: 'marche', bloc: 0, ecoule: 0, total: 0, joules: 0, metres0: etat.metres, bpmSomme: 0, bpmTemps: 0 }); entrerBloc(); }
+    if (w.phase === 'pause') { w.phase = 'marche'; viserPuissance(cibleActuelle()); }
+    else { Object.assign(w, { phase: 'marche', bloc: 0, ecoule: 0, total: 0, joules: 0, metres0: etat.parcouru, bpmSomme: 0, bpmTemps: 0 }); entrerBloc(); }
   }
   majSeance();
 };
 $('passer').onclick = () => { avancerSeance(); if (w.phase !== 'marche' && w.phase !== 'pause') return; const pause = w.phase === 'pause'; blocSuivant(); if (pause && w.phase === 'pause') viserPuissance(WATTS_EN_PAUSE); majSeance(); };
 $('intMoins').onclick = () => { w.intensite = Math.max(50, w.intensite - 5); recalculerCible(); };
 $('intPlus').onclick = () => { w.intensite = Math.min(150, w.intensite + 5); recalculerCible(); };
-$('ftpMoins').onclick = () => changerFtp(w.ftp - 5);
-$('ftpPlus').onclick = () => changerFtp(w.ftp + 5);
+$('ftpMoins').onclick = $('ftpMoins2').onclick = () => changerFtp(w.ftp - 5);
+$('ftpPlus').onclick = $('ftpPlus2').onclick = () => changerFtp(w.ftp + 5);
 $('ftp').onchange = e => changerFtp(parseFloat(e.target.value));
 $('ftp').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('curseur').oninput = e => { etat.simu = +e.target.value; $('vSimu').textContent = etat.simu + ' W'; };
@@ -1165,7 +1314,7 @@ async function garderEcran() {
 function libererEcran() { ecranVoulu = false; verrou?.release().catch(() => {}); verrou = null; }
 // Android coupe le verrou quand on change d'appli : on le redemande au retour
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ecranVoulu) garderEcran(); });
-$('pleinEcran').onclick = async () => {
+$('pleinEcran').onclick = $('pleinEcran2').onclick = async () => {
   try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape').catch(() => {}); } }
   catch { message('Plein écran indisponible sur ce navigateur.'); }
 };
@@ -1204,30 +1353,32 @@ function dessinerPosition(pos, pente) {
    simple (sol + bords de route) pour donner l'impression d'avancer, et on
    fond chaque photo dans la suivante. Sans photo, on repasse en 3D.
    ===================================================================== */
+// Hauteur de l'appareil au-dessus de la route (m) : elle fixe l'échelle entre la route et le cycliste
+const HAUTEUR_PHOTO = { velo: 2.1, voiture: 1.6, ign: 2.5 };
 const PHOTO_ECART = 13;         // distance visée entre deux photos, en mètres
 const photos = (() => {
-  const SEG = 300, AVANCE = 3;  // on cherche les photos par tronçons de 300 m, 900 m à l'avance
-  let chemin = [], reserve = [], trouves = new Map(), aTraiter = -1, demande = -1, version = 0, force = 0, active = memoire.lire('vue', 'photo') !== '3d';
+  const SEG = 300, AVANCE = 3, AVANCE_DEPART = 8;  // on cherche les photos par tronçons de 300 m, 900 m à l'avance
+  let hauteur = 2.5, voie = 0, debut = 0, chemin = [], reserve = [], trouves = new Map(), aTraiter = null, demande = null, version = 0, force = 0, active = memoire.lire('vue', 'photo') !== '3d';
   const sceneFond = new THREE.Scene(), camFond = new THREE.Camera();
   const vide = () => ({ carte: null, o: new THREE.Vector3(), M: new THREE.Matrix3(), f: new THREE.Vector4(0, 1, 0, 1) });
-  const U = { inv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Matrix3() }, dir: { value: new THREE.Vector3() }, pente: { value: 0 }, melange: { value: 0 }, force: { value: 0 }, tA: { value: null }, tB: { value: null }, oA: { value: 0 }, oB: { value: 0 }, mA: { value: new THREE.Matrix3() }, mB: { value: new THREE.Matrix3() }, fA: { value: new THREE.Vector4() }, fB: { value: new THREE.Vector4() } };
+  const U = { inv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Matrix3() }, dir: { value: new THREE.Vector3() }, pente: { value: 0 }, melange: { value: 0 }, force: { value: 0 }, tA: { value: null }, tB: { value: null }, oA: { value: 0 }, oB: { value: 0 }, hA: { value: 2.1 }, hB: { value: 2.1 }, mA: { value: new THREE.Matrix3() }, mB: { value: new THREE.Matrix3() }, fA: { value: new THREE.Vector4() }, fB: { value: new THREE.Vector4() } };
   const materiau = new THREE.ShaderMaterial({
     uniforms: U, depthTest: false, depthWrite: false, transparent: true,
     vertexShader: `
-      uniform mat4 inv; uniform mat3 cam, mA, mB; uniform vec3 dir; uniform float pente, oA, oB; varying vec3 vA, vB;
-      float volume(vec3 q) {   // moins de 1 : à l'intérieur du volume (route, bas-côtés, horizon)
+      uniform mat4 inv; uniform mat3 cam, mA, mB; uniform vec3 dir; uniform float pente, oA, oB, hA, hB; varying vec3 vA, vB;
+      float volume(vec3 q, float haut) {   // moins de 1 : à l'intérieur du volume (route, bas-côtés, horizon)
         float f = dot(q, dir), c = dot(q, vec3(-dir.z, 0., dir.x)), y = q.y - pente * f;
-        float a = abs(c) / 9., b = abs(f) / 75., h = y < 0. ? -y / 2.3 : y / 40.;
+        float a = abs(c) / 9., b = abs(f) / 75., h = y < 0. ? -y / haut : y / 40.;
         a *= a * a; b *= b * b; h *= h * h; return a * a + b * b + h * h;
       }
-      vec3 toucher(vec3 d, float o) {
+      vec3 toucher(vec3 d, float o, float haut) {
         vec3 p = dir * o; p.y += pente * o; float t0 = 0., t1 = 240.;
-        for (int i = 0; i < 18; i++) { float t = (t0 + t1) * .5; if (volume(p + d * t) < 1.) t0 = t; else t1 = t; }
+        for (int i = 0; i < 18; i++) { float t = (t0 + t1) * .5; if (volume(p + d * t, haut) < 1.) t0 = t; else t1 = t; }
         return p + d * t0;
       }
       void main() {
         vec4 v = inv * vec4(position.xy, 1., 1.); vec3 d = normalize(cam * (v.xyz / v.w));
-        vA = mA * toucher(d, oA); vB = mB * toucher(d, oB); gl_Position = vec4(position.xy, 1., 1.);
+        vA = mA * toucher(d, oA, hA); vB = mB * toucher(d, oB, hB); gl_Position = vec4(position.xy, 1., 1.);
       }`,
     fragmentShader: `
       uniform sampler2D tA, tB; uniform vec4 fA, fB; uniform float melange, force; varying vec3 vA, vB;
@@ -1249,7 +1400,7 @@ const photos = (() => {
     for (let s = k * SEG - 12; s <= (k + 1) * SEG + 12; s += p.pas) { const i = indexRoute(s); pts.push([s, i]); x0 = Math.min(x0, p.X[i]); x1 = Math.max(x1, p.X[i]); z0 = Math.min(z0, p.Z[i]); z1 = Math.max(z1, p.Z[i]); }
     const [latN, lonO] = p.versLatLon(x0 - 12, z0 - 12), [latS, lonE] = p.versLatLon(x1 + 12, z1 + 12);
     const url = `https://api.panoramax.xyz/api/search?bbox=${[lonO, latS, lonE, latN].map(q => q.toFixed(6)).join(',')}&limit=1000`;
-    let liste = []; try { liste = (await telecharger(url, q => q.json(), true)).features || []; } catch { /* pas de photo ici : vue 3D */ }
+    let liste = []; try { liste = (await telecharger(url, q => q.json(), true)).features || []; etat.erreurPhotos = false; } catch (e) { etat.erreurPhotos = true; console.warn('Panoramax :', e.message); }
     if (v !== version) return;
     const bons = [];
     for (const f of liste) {
@@ -1258,10 +1409,14 @@ const photos = (() => {
       for (const e of pts) { const g = Math.hypot(p.X[e[1]] - x, p.Z[e[1]] - z); if (g < d) { d = g; m = e; } }
       if (d > 14 || m[0] < k * SEG || m[0] >= (k + 1) * SEG) continue;
       const a = m[1], b = (a + 2) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a], l = Math.hypot(tx, tz) || 1, az = q['view:azimuth'] * Math.PI / 180;
-      const s = m[0] + borne(((x - p.X[a]) * tx + (z - p.Z[a]) * tz) / l, -p.pas, p.pas), grille = Object.values(q['tiles:tile_matrix_sets'] || {})[0]?.tileMatrix?.[0];
+      const auteur = q['geovisio:producer'] || f.providers?.at(-1)?.name || 'contributeur', moyen = (q.collection?.semantics || []).find(e => e.key === 'transport')?.value;
+      const genre = /^ign/i.test(auteur) ? 'ign' : moyen === 'car' ? 'voiture' : 'velo', s = m[0] + borne(((x - p.X[a]) * tx + (z - p.Z[a]) * tz) / l, -p.pas, p.pas), grille = Object.values(q['tiles:tile_matrix_sets'] || {})[0]?.tileMatrix?.[0];
+      const sens = Math.sin(az) * tx / l - Math.cos(az) * tz / l;
+      // écarte les rues transversales et les photos de voiture prises à l'envers (on n'y voit que le coffre)
+      if (Math.abs(sens) < .6 || (genre !== 'velo' && sens < 0)) continue;
       bons.push({
-        s, d, sens: Math.sin(az) * tx / l - Math.cos(az) * tz / l, az, tangage: (q['pers:pitch'] || 0) * Math.PI / 180, roulis: (q['pers:roll'] || 0) * Math.PI / 180, serie: String(f.collection || q.collection), age: (Date.now() - Date.parse(q.datetime || 0)) / 3.15e10,
-        auteur: q['geovisio:producer'] || f.providers?.at(-1)?.name || 'contributeur', sd: f.assets?.sd?.href, tuiles: f.asset_templates?.tiles?.href, grille, tex: null, etat: 0,
+        s, d, sens, az, tangage: (q['pers:pitch'] || 0) * Math.PI / 180, roulis: (q['pers:roll'] || 0) * Math.PI / 180, serie: String(f.collection || q.collection), age: (Date.now() - Date.parse(q.datetime || 0)) / 3.15e10,
+        auteur, genre, haut: HAUTEUR_PHOTO[genre], voie: sens < 0 ? 2.1 : genre === 'velo' ? -.55 : .5, sd: f.assets?.sd?.href, tuiles: f.asset_templates?.tiles?.href, grille, tex: null, etat: 0,
       });
     }
     trouves.set(k, bons); enchainer();
@@ -1270,10 +1425,10 @@ const photos = (() => {
     while (trouves.has(aTraiter)) { reserve.push(...trouves.get(aTraiter)); trouves.delete(aTraiter); aTraiter++; }
     const limite = aTraiter * SEG - 30;
     for (;;) {
-      const der = chemin.at(-1), s0 = der ? der.s : -SEG - 1; let mieux = null, cout = 1e9;
+      const der = chemin.at(-1), s0 = der ? der.s : debut * SEG - 1; let mieux = null, cout = 1e9;
       for (const f of reserve) {
         const e = f.s - s0; if (e < 6 || f.s > limite || (der && e > 28)) continue;
-        const c = (der ? .3 * Math.abs(e - PHOTO_ECART) + (f.serie !== der.serie ? 5 : 0) : e * .3) + .35 * f.d + (f.sens < 0 ? 4 : 0) + f.age * .7; if (c < cout) { cout = c; mieux = f; }
+        const c = (der ? .3 * Math.abs(e - PHOTO_ECART) + (f.serie !== der.serie ? 5 : 0) : e * .3) + .35 * f.d + (f.sens < 0 ? 5 : 0) + { velo: 0, voiture: 6, ign: 8 }[f.genre] + f.age * .7; if (c < cout) { cout = c; mieux = f; }
       }
       if (!mieux && der) for (const f of reserve) if (f.s > s0 + 28 && f.s <= limite && (!mieux || f.s < mieux.s)) mieux = f;   // trou : on reprend plus loin
       if (!mieux) break;
@@ -1282,6 +1437,7 @@ const photos = (() => {
   }
   async function charger(f, v) {   // photo haute définition, seulement la partie devant nous
     f.etat = 1; const c = document.createElement('canvas');
+    { const i = indexRoute(f.s - 7), b = indexRoute(f.s + 7), route = Math.atan2(parcours.X[b] - parcours.X[i], -(parcours.Z[b] - parcours.Z[i])) + (f.sens < 0 ? Math.PI : 0), e = Math.atan2(Math.sin(route - f.az), Math.cos(route - f.az)); if (Math.abs(e) < .45) f.az += e; }
     try {
       const g = f.grille;
       if (f.tuiles && g && g.matrixWidth >= 4) {
@@ -1301,16 +1457,19 @@ const photos = (() => {
   }
   const jeter = f => { f.jete = true; f.tex?.dispose(); f.tex = null; };
   return {
-    get active() { return active; }, get force() { return force; }, get chemin() { return chemin; }, sceneFond, camFond,
+    get active() { return active; }, get force() { return force; }, get hauteur() { return hauteur; }, get voie() { return voie; }, get chemin() { return chemin; }, sceneFond, camFond,
+    // Distance jusqu'à la prochaine photo : nombre, null (aucune connue) ou undefined (recherche en cours)
+    prochaine(s, portee = 500) { const f = chemin.find(q => q.s > s - 3 && q.etat !== 3); return f ? Math.max(0, f.s - s) : aTraiter === null || aTraiter * SEG < s + portee ? undefined : null; },
     basculer() { active = !active; memoire.ecrire('vue', active ? 'photo' : '3d'); return active; },
-    vider() { version++; chemin.forEach(jeter); chemin = []; reserve = []; trouves = new Map(); aTraiter = demande = -1; force = 0; },
+    vider() { version++; chemin.forEach(jeter); chemin = []; reserve = []; trouves = new Map(); aTraiter = demande = null; force = 0; },
     couvert(s, long) {   // vrai si des photos sont prêtes ou prévues sans trou sur la distance donnée
-      if (!active || aTraiter * SEG < s + long) return false; let p = s - 20;
+      if (!active || aTraiter === null || aTraiter * SEG < s + long) return false; let p = s - 20;
       for (const f of chemin) { if (f.s < s - 20 || f.etat === 3) continue; if (f.s > s + long) break; if (f.s - p > 38) return false; p = f.s; } return p > s + long - 38;
     },
     avancer(s, dt) {   // s : position de la caméra le long de la route
       if (active) {
-        while (demande < Math.floor(s / SEG) + AVANCE) chercher(demande++, version);
+        if (demande === null) debut = demande = aTraiter = Math.floor(s / SEG) - 1;
+        while (demande < Math.floor(s / SEG) + (departFait ? AVANCE : AVANCE_DEPART)) chercher(demande++, version);
         while (chemin.length > 2 && chemin[1].s < s - 45) jeter(chemin.shift());
         let n = 0; for (const f of chemin) { if (f.s < s - 14) continue; if (f.s > s + 110 || n++ > 6) break; if (!f.etat) charger(f, version); }
       }
@@ -1322,8 +1481,9 @@ const photos = (() => {
       if (B && (!A || B.s - A.s > 45)) B = null;
       force = borne(force + (A ? dt : -dt) * 1.4, 0, 1);
       if (A) {
-        U.tA.value = A.tex; U.oA.value = s - A.s; U.mA.value = A.M; U.fA.value.set(...A.f); U.melange.value = 0;
-        if (B) { U.tB.value = B.tex; U.oB.value = s - B.s; U.mB.value = B.M; U.fB.value.set(...B.f); U.melange.value = lisse(.55, 1, (s + 3 - A.s) / (B.s - A.s)); } else { U.tB.value = A.tex; U.mB.value = A.M; U.oB.value = s - A.s; }
+        U.tA.value = A.tex; U.oA.value = s - A.s; U.hA.value = A.haut; U.mA.value = A.M; U.fA.value.set(...A.f); U.melange.value = 0;
+        if (B) { U.tB.value = B.tex; U.oB.value = s - B.s; U.hB.value = B.haut; U.mB.value = B.M; U.fB.value.set(...B.f); U.melange.value = lisse(.55, 1, (s + 3 - A.s) / (B.s - A.s)); } else { U.tB.value = A.tex; U.mB.value = A.M; U.oB.value = s - A.s; U.hB.value = A.haut; }
+        const k = U.melange.value, C = B || A; hauteur = melange(A.haut, C.haut, k); voie = melange(A.voie, C.voie, k);
         const noms = [...new Set([A, B].filter(Boolean).map(f => f.auteur))].join(', '); this.credit = `Photos : ${noms}, Panoramax, CC BY-SA 4.0`;
       } else if (!U.tA.value?.image) force = 0;
       if (!A && U.tA.value) { const t = U.tA.value; if (!chemin.some(f => f.tex === t)) force = 0; }
@@ -1334,8 +1494,15 @@ const photos = (() => {
     },
   };
 })();
-const nomVue = () => { $('vue').textContent = photos.active ? 'Vue : photos réelles' : 'Vue : 3D'; };
-$('vue').onclick = () => { photos.basculer(); nomVue(); }; nomVue();
+const nomVue = () => {
+  let t = 'Vue : 3D (choisie)';
+  if (photos.active) {
+    const d = photos.prochaine(etat.metres - 6.2);
+    t = photos.force > 0 ? 'Vue : photos réelles' : d === undefined ? 'Recherche des photos…' : etat.erreurPhotos ? 'Photos injoignables' : d === null ? 'Pas de photo ici : 3D' : d < 25 ? 'Chargement des photos…' : `3D, photos dans ${Math.round(d / 10) * 10} m`;
+  }
+  t += ' · ' + VERSION; if ($('vue').textContent !== t) $('vue').textContent = t;
+};
+$('vue').onclick = () => { photos.basculer(); nomVue(); };
 // Le cycliste et l'arche sont dessinés par-dessus les photos
 for (const o of [avatar, arche]) o.traverse(q => q.layers.set(1));
 scene.traverse(o => { if (o.isLight) o.layers.enableAll(); });
@@ -1343,22 +1510,158 @@ scene.traverse(o => { if (o.isLight) o.layers.enableAll(); });
 /* =====================================================================
    12. CHARGER UN CIRCUIT
    ===================================================================== */
+let departFait = false;
+function allerA(metres) {   // déplace le cycliste ailleurs sur la boucle
+  etat.metres = ((metres % parcours.L) + parcours.L) % parcours.L; departFait = true; arche.visible = false; photos.vider();
+  parcours.point(etat.metres, pA); monde.suivre(pA.x, pA.z, true); monde.suivre(pA.x, pA.z, true);
+}
+$('profil').onclick = e => { const b = $('profil').querySelector('canvas').getBoundingClientRect(); allerA(borne((e.clientX - b.left) / b.width, 0, .999) * parcours.L); message(`Tu repars du kilomètre ${virgule(etat.metres / 1000)} de la boucle.`, 2500); };
 async function installer(points, reel = true) {
   const p = construireParcours(points);   // si le GPX est mauvais, l'ancien circuit reste en place
   let geo = null; if (reel) try { geo = await chargerReel(p); } catch (e) { console.warn('Paysage réel indisponible :', e.message); }
   $('chargement').textContent = 'Construction du relief…'; await attendre(30);
   photos.vider(); monde?.detruire(); parcours = p; monde = construireMonde(p, geo); 
-  etat.metres = 0; etat.vitesse = 0; w.metres0 = 0; arche.visible = false;
+  etat.metres = p.allerRetour ? 15 : 0; etat.parcouru = 0; etat.vitesse = 0; w.metres0 = 0; departFait = false; arche.visible = false;
   monde.suivre(p.X[0], p.Z[0], true); dessinerFonds();
   if (reel && !geo) message('Je n’ai pas pu télécharger le vrai paysage : décor simplifié pour cette fois. Vérifie le Wi-Fi puis recharge la page.', 9000);
-  if (p.ecart > 300) message(`Le départ et l’arrivée du GPX sont à ${Math.round(p.ecart)} m : je les ai reliés en ligne droite pour fermer la boucle.`, 7000);
+  if (p.allerRetour) message('Ce parcours ne forme pas une boucle : tu le feras en aller-retour.', 6000);
 }
-$('importer').onclick = () => $('fichier').click();
-$('fichier').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try { const pts = lireGpx(await f.text()); $('chargement').hidden = false; await attendre(60); await installer(pts); if (parcours.ecart <= 300) message(`Circuit chargé : ${virgule(parcours.L / 1000)} km.`); }
-  catch (err) { message(err.message, 6000); } finally { $('chargement').hidden = true; }
+/* =====================================================================
+   12 bis. PAGE D'ACCUEIL : capteurs, parcours, séances
+   ===================================================================== */
+// Petite base de données de la tablette : garde les GPX que tu ajoutes
+const coffre = (() => {
+  const ouvrir = new Promise((oui, non) => { try { const q = indexedDB.open('simulateur-velo', 1); q.onupgradeneeded = () => q.result.createObjectStore('gpx'); q.onsuccess = () => oui(q.result); q.onerror = () => non(q.error); } catch (e) { non(e); } }); ouvrir.catch(() => {});
+  const faire = async (mode, action) => { const b = await ouvrir; return new Promise((oui, non) => { const t = b.transaction('gpx', mode), q = action(t.objectStore('gpx')); t.oncomplete = () => oui(q.result); t.onerror = t.onabort = () => non(t.error); }); };
+  return { noms: () => faire('readonly', x => x.getAllKeys()), lire: n => faire('readonly', x => x.get(n)), ecrire: (n, v) => faire('readwrite', x => x.put(v, n)), effacer: n => faire('readwrite', x => x.delete(n)) };
+})();
+const beauNom = f => { const n = f.replace(/\.gpx$/i, '').replace(/[-_]+/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
+const catalogue = []; let choixParcours = null, choixSeance = null, parcoursCharge = null, filtre = 'Toutes', mesSeances = [];
+
+function resumer(pts) {   // distance, dénivelé et tracé simplifié d'un GPX
+  let d = 0, dPlus = 0, ref = pts[0].alt; const k = Math.cos(pts[0].lat * Math.PI / 180), xy = pts.map(p => [p.lon * k * 111320, -p.lat * 110574]);
+  for (let i = 1; i < pts.length; i++) { d += Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]); const e = pts[i].alt - ref; if (Math.abs(e) > 4) { if (e > 0) dPlus += e; ref = pts[i].alt; } }
+  return { d, dPlus, xy, boucle: Math.hypot(xy[0][0] - xy.at(-1)[0], xy[0][1] - xy.at(-1)[1]) <= 300 };
+}
+async function analyser(f) {   // lit un GPX du catalogue (une seule fois)
+  if (f.points || f.erreur) return;
+  try {
+    let t; if (f.source === 'tablette') t = await coffre.lire(f.nom); else { const q = await fetch(encodeURIComponent(f.fichier), { cache: 'no-cache' }); if (!q.ok) throw new Error('Fichier introuvable'); t = await q.text(); }
+    f.points = lireGpx(t); f.info = resumer(f.points);
+  } catch (e) { f.erreur = e.message || 'Illisible'; }
+}
+async function listerDepot() {   // sur GitHub Pages : tous les .gpx du dépôt apparaissent tout seuls
+  const m = location.hostname.match(/^(.+)\.github\.io$/i); if (!m) return [FICHIER_GPX];
+  try {
+    const q = await avecDelai(fetch(`https://api.github.com/repos/${m[1]}/${location.pathname.split('/')[1] || m[1] + '.github.io'}/contents/`), 8000, 'trop long'); if (!q.ok) throw new Error('GitHub ' + q.status);
+    const l = (await q.json()).filter(f => /\.gpx$/i.test(f.name)).map(f => f.name); memoire.ecrire('depot', JSON.stringify(l)); return l;
+  } catch { try { return JSON.parse(memoire.lire('depot', 'null')) || [FICHIER_GPX]; } catch { return [FICHIER_GPX]; } }
+}
+const el = (balise, attributs = {}, ...enfants) => { const e = Object.assign(document.createElement(balise), attributs); e.append(...enfants); return e; };
+function boutonSupprimer(quoi, action) { let t = 0; const b = el('button', { className: 'suppr', textContent: '✕' }); b.setAttribute('aria-label', 'Supprimer ' + quoi); b.onclick = () => { if (Date.now() - t > 3000) { t = Date.now(); message(`Touche encore ✕ pour supprimer « ${quoi} ».`, 2800); } else action(); }; return b; }
+
+function afficherParcours() {
+  $('listeParcours').replaceChildren(...catalogue.map(f => {
+    const vue = el('canvas', { width: 128, height: 112 }), txt = f.erreur ? f.erreur : f.info ? `${virgule(f.info.d / 1000)} km, D+ ${Math.round(f.info.dPlus)} m${f.info.boucle ? '' : ', aller-retour'}` : 'Lecture…';
+    if (f.info) {
+      const x = vue.getContext('2d'), X = f.info.xy.map(q => q[0]), Y = f.info.xy.map(q => q[1]), mm = v => v.reduce((a, q) => [Math.min(a[0], q), Math.max(a[1], q)], [1e12, -1e12]), [x0, x1] = mm(X), [y0, y1] = mm(Y), e = Math.min(112 / (x1 - x0 || 1), 96 / (y1 - y0 || 1));
+      x.lineWidth = 5; x.lineJoin = 'round'; x.strokeStyle = '#ffd23f'; x.beginPath(); f.info.xy.forEach(q => x.lineTo(64 + (q[0] - (x0 + x1) / 2) * e, 56 + (q[1] - (y0 + y1) / 2) * e)); x.stroke();
+    }
+    const c = el('button', { className: 'carte', disabled: !!f.erreur }, vue, el('span', {}, el('b', { textContent: f.titre }), el('small', { textContent: txt }))); c.setAttribute('aria-pressed', f === choixParcours);
+    c.onclick = () => { choixParcours = f; memoire.ecrire('parcours', f.id); afficherParcours(); majResume(); };
+    return el('div', { className: 'ligne' }, c, ...(f.source === 'tablette' ? [boutonSupprimer(f.titre, async () => { await coffre.effacer(f.nom).catch(() => {}); catalogue.splice(catalogue.indexOf(f), 1); if (choixParcours === f) choixParcours = catalogue.find(q => !q.erreur) || null; afficherParcours(); majResume(); })] : []));
+  }));
+}
+const dureeSeance = p => p.id === 'libre' ? 'Sans limite' : Math.round(p.blocs.reduce((a, b) => a + b.duree, 0) / 60) + ' min';
+function afficherSeances() {
+  const tout = [...PROGRAMMES, ...mesSeances], types = ['Toutes', ...new Set(tout.map(p => p.type))]; if (!types.includes(filtre)) filtre = 'Toutes';
+  $('filtres').replaceChildren(...types.map(t => { const b = el('button', { textContent: t }); b.setAttribute('aria-pressed', t === filtre); b.onclick = () => { filtre = t; afficherSeances(); $('listeSeances').scrollTop = 0; }; return b; }));
+  $('listeSeances').replaceChildren(...tout.filter(p => filtre === 'Toutes' || p.type === filtre).map(p => {
+    const g = el('span', { className: 'mini' }); dessinerBlocs(g, p.blocs, 1.2);
+    const c = el('button', { className: 'carte seance' }, el('span', {}, el('b', { textContent: p.nom }), el('small', { textContent: `${dureeSeance(p)}. ${p.info}` })), g); c.setAttribute('aria-pressed', p === choixSeance);
+    c.onclick = () => { choixSeance = p; memoire.ecrire('seance', p.id); for (const q of $('listeSeances').querySelectorAll('.carte')) q.setAttribute('aria-pressed', q === c); majResume(); };
+    return el('div', { className: 'ligne' }, c, ...(p.perso ? [boutonSupprimer(p.nom, () => { mesSeances = mesSeances.filter(q => q !== p); garderSeances(); if (choixSeance === p) choixSeance = PROGRAMMES[1]; afficherSeances(); majResume(); })] : []));
+  }));
+}
+const memeSortie = () => parcoursCharge && choixParcours === parcoursCharge && choixSeance === programme && w.phase !== 'fini';
+function majResume() {
+  $('resume').replaceChildren(...(choixParcours && choixSeance ? [el('b', { textContent: choixParcours.titre }), ' avec ', el('b', { textContent: choixSeance.nom }), ` (${dureeSeance(choixSeance).toLowerCase()})`] : ['Choisis un parcours et une séance.']));
+  $('rouler').disabled = !(choixParcours && choixSeance); $('rouler').textContent = memeSortie() ? 'Reprendre' : 'Rouler';
+}
+function ouvrirMenu() { if (w.phase === 'marche') $('demarrer').onclick(); $('bilan').hidden = true; $('accueil').hidden = false; majResume(); }
+$('menu').onclick = $('bilanMenu').onclick = ouvrirMenu;
+for (const b of document.querySelectorAll('[data-ble]')) b.onclick = () => $(b.dataset.ble).onclick();
+
+let depart = false;
+$('rouler').onclick = async () => {
+  if (depart || !choixParcours) return; depart = true;
+  try {
+    if (choixParcours !== parcoursCharge) {
+      $('chargement').textContent = 'Préparation du parcours…'; $('chargement').hidden = false; await attendre(30); await analyser(choixParcours);
+      if (choixParcours.erreur) throw new Error(choixParcours.erreur);
+      await installer(choixParcours.points, choixParcours.source !== 'demo'); parcoursCharge = choixParcours; chargerSeance(choixSeance);
+    } else if (!memeSortie()) chargerSeance(choixSeance);
+    else if (w.phase === 'pause') $('demarrer').onclick();
+    $('accueil').hidden = true; redimensionner();
+  } catch (e) { message('Impossible de charger ce parcours : ' + e.message, 7000); }
+  finally { $('chargement').hidden = true; depart = false; }
 };
+
+// Ajout de GPX depuis la tablette
+$('ajouterGpx').onclick = () => $('fichier').click();
+$('fichier').onchange = async e => {
+  const fichiers = [...e.target.files]; e.target.value = ''; let bons = 0;
+  for (const f of fichiers) {
+    try {
+      const t = await f.text(), points = lireGpx(t), nom = f.name; let garde = true; try { await coffre.ecrire(nom, t); } catch { garde = false; }
+      const vieux = catalogue.findIndex(q => q.source === 'tablette' && q.nom === nom), n = { id: 't:' + nom, nom, titre: beauNom(nom), source: 'tablette', points, info: resumer(points) };
+      if (vieux >= 0) catalogue[vieux] = n; else catalogue.push(n); choixParcours = n; memoire.ecrire('parcours', n.id); bons++; if (!garde) message('GPX ajouté, mais la tablette ne peut pas le garder en mémoire.', 6000);
+    } catch (err) { message(`${f.name} : ${err.message}`, 6000); }
+  }
+  if (bons) { afficherParcours(); majResume(); $('listeParcours').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' }); }
+};
+
+// Ajout de séances : .zwo (Zwift, MyWhoosh…), .erg et .mrc
+function lireSeance(texte, fichier) {
+  const nomF = fichier.replace(/\.(zwo|erg|mrc|xml)$/i, '').replace(/[-_]+/g, ' ').trim(), blocs = [];
+  if (/\[COURSE DATA\]/i.test(texte)) {
+    const watts = /MINUTES\s+WATTS/i.test(texte), ftp = parseFloat(texte.match(/^\s*FTP\s*=\s*([\d.]+)/im)?.[1]) || w.ftp, pts = texte.split(/\[COURSE DATA\]/i)[1].split(/\[END/i)[0].trim().split(/\r?\n/).map(l => l.trim().split(/\s+/).map(q => parseFloat(q.replace(',', '.')))).filter(q => q.length >= 2 && q.every(Number.isFinite));
+    for (let i = 1; i < pts.length; i++) { const d = Math.round((pts[i][0] - pts[i - 1][0]) * 60); if (d < 1) continue; const a = pts[i - 1][1] / (watts ? ftp : 100), z = pts[i][1] / (watts ? ftp : 100); blocs.push(Math.abs(a - z) < .005 ? bloc(`Bloc ${blocs.length + 1}`, d, a) : rampe(`Rampe ${blocs.length + 1}`, d, a, z)); }
+  } else {
+    const xml = new DOMParser().parseFromString(texte, 'application/xml'), racine = xml.getElementsByTagName('workout')[0]; if (xml.getElementsByTagName('parsererror').length || !racine) throw new Error('séance non reconnue (.zwo, .erg ou .mrc attendu)');
+    for (const b of racine.children) {
+      const v = (n, def) => { const k = [...b.attributes].find(q => q.name.toLowerCase() === n); const x = k ? parseFloat(k.value) : NaN; return Number.isFinite(x) ? x : def; }, d = v('duration', 0), type = b.tagName.toLowerCase(), bas = v('powerlow', v('power', .5)), haut = v('powerhigh', bas);
+      if (type === 'warmup') blocs.push(rampe('Échauffement', d, Math.min(bas, haut), Math.max(bas, haut)));
+      else if (type === 'cooldown') blocs.push(rampe('Retour au calme', d, Math.max(bas, haut), Math.min(bas, haut)));
+      else if (type === 'ramp') blocs.push(rampe('Rampe', d, bas, haut));
+      else if (type === 'steadystate' || type === 'solidstate') blocs.push(bloc(`Bloc à ${Math.round((v('power', (bas + haut) / 2)) * 100)} %`, d, v('power', (bas + haut) / 2)));
+      else if (type === 'intervalst') { const n = borne(v('repeat', 1), 1, 100), on = v('onpower', (v('poweronlow', 1) + v('poweronhigh', 1)) / 2), off = v('offpower', (v('powerofflow', .5) + v('poweroffhigh', .5)) / 2); blocs.push(...repeter(n, k => [bloc(`Effort ${k} sur ${n}`, v('onduration', 0), on), bloc('Récupération', v('offduration', 0), off)])); }
+      else if (type === 'freeride' || type === 'freeridE' || type === 'maxeffort') blocs.push(bloc('Libre', d, null));
+    }
+  }
+  const bons = blocs.filter(b => b.duree > 0 && (b.ftp === null || (b.ftp >= 0 && b.ftp < 4))); if (!bons.length) throw new Error('aucun bloc trouvé dans ce fichier');
+  const nom = (/<name>/i.test(texte) && new DOMParser().parseFromString(texte, 'application/xml').getElementsByTagName('name')[0]?.textContent || nomF).trim().slice(0, 60);
+  return { id: 'p:' + fichier, nom, type: 'Mes séances', info: `${bons.length} blocs`, perso: true, blocs: bons };
+}
+const garderSeances = () => memoire.ecrire('mesSeances', JSON.stringify(mesSeances));
+$('ajouterSeance').onclick = () => $('fichierSeance').click();
+$('fichierSeance').onchange = async e => {
+  const fichiers = [...e.target.files]; e.target.value = '';
+  for (const f of fichiers) try { const p = lireSeance(await f.text(), f.name); mesSeances = [...mesSeances.filter(q => q.id !== p.id), p]; choixSeance = p; filtre = 'Mes séances'; memoire.ecrire('seance', p.id); } catch (err) { message(`${f.name} : ${err.message}`, 6000); }
+  garderSeances(); afficherSeances(); majResume();
+};
+
+async function preparerAccueil() {
+  try { mesSeances = JSON.parse(memoire.lire('mesSeances', '[]')); } catch { mesSeances = []; }
+  choixSeance = [...PROGRAMMES, ...mesSeances].find(p => p.id === memoire.lire('seance', 'frac20')) || PROGRAMMES[1]; afficherSeances(); majResume(); $('accueil').hidden = false; $('chargement').hidden = true;
+  const [depot, locaux] = await Promise.all([listerDepot(), coffre.noms().catch(() => [])]);
+  catalogue.push(...depot.map(f => ({ id: 'd:' + f, fichier: f, titre: beauNom(f), source: 'depot' })), ...locaux.map(n => ({ id: 't:' + n, nom: n, titre: beauNom(n), source: 'tablette' })));
+  if (choixParcours && !catalogue.some(f => f.id === choixParcours.id)) catalogue.push(choixParcours);
+  const voulu = memoire.lire('parcours', ''); choixParcours ||= catalogue.find(f => f.id === voulu) || catalogue[0] || null; afficherParcours(); majResume();
+  await Promise.all(catalogue.map(analyser));
+  if (!catalogue.some(f => !f.erreur)) catalogue.push({ id: 'demo', titre: 'Boucle de démonstration', source: 'demo', points: circuitDemo(), info: resumer(circuitDemo()) });
+  if (!choixParcours || choixParcours.erreur) choixParcours = catalogue.find(f => !f.erreur); afficherParcours(); majResume();
+}
 
 /* =====================================================================
    13. BOUCLE D'ANIMATION
@@ -1374,19 +1677,27 @@ function calculerVitesse(watts, pente, dt) {   // physique du vélo : pente, rou
   return borne(v + force / m * dt, 0, 20);
 }
 const pA = V(0, 0, 0), pB = V(0, 0, 0), pC = V(0, 0, 0), pD = V(0, 0, 0), cote = V(0, 0, 0);
-let avant = performance.now(), anglePedale = 0, penche = 0, tHud = 0, images = 0, tImages = performance.now(), aAlleger = false;
+let hautCam = 2.5, voieCam = 0, avant = performance.now(), anglePedale = 0, penche = 0, tHud = 0, images = 0, tImages = performance.now(), aAlleger = false;
 function image(t) {
   requestAnimationFrame(image);
-  const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours) return;
+  const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours || !$('accueil').hidden) return;
   if (aAlleger) { aAlleger = false; rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); }
   const effort = lireEffort(), pente = parcours.pente[Math.floor((etat.metres % parcours.L) / parcours.pas) % parcours.N];
-  etat.vitesse = calculerVitesse(effort.watts, pente, dt); etat.metres += etat.vitesse * dt;
+  etat.vitesse = calculerVitesse(effort.watts, pente, dt); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt;
+  if (!departFait && photos.active) {   // au lancement, on démarre là où commencent les photos
+    const d = photos.prochaine(etat.metres - 6.2, 2000);
+    if (etat.parcouru > 5 || d === null || (d !== undefined && d < 25)) departFait = true;
+    else if (d !== undefined) { departFait = true; etat.metres += d + 1; message(`Départ avancé de ${Math.round(d)} m, là où commencent les photos réelles.`, 5000); }
+  }
+photos.avancer(etat.metres - 6.2, dt);
+  const enPhoto = photos.force > 0, vite = photos.force > .1 && photos.force < 1 ? 1 : Math.min(1, dt * 5);
+  hautCam += ((enPhoto ? photos.hauteur : 2.5) - hautCam) * vite; voieCam += ((enPhoto ? photos.voie : 0) - voieCam) * vite;
   const s = etat.metres;
 
   // Avatar, à droite de la chaussée
   parcours.point(s, pA); parcours.point(s + 1.2, pB); parcours.point(s + 9, pC);
   const dx = pB.x - pA.x, dz = pB.z - pA.z, l = Math.hypot(dx, dz) || 1; cote.set(-dz / l, 0, dx / l);
-  avatar.position.copy(pA).addScaledVector(cote, 1.35); avatar.position.y += .05;
+  avatar.position.copy(pA).addScaledVector(cote, 1.35 + voieCam); avatar.position.y += .05;
   avatar.lookAt(avatar.position.x + dx, avatar.position.y + pB.y - pA.y, avatar.position.z + dz);
   const virage = Math.atan2(dx * (pC.z - pA.z) - dz * (pC.x - pA.x), dx * (pC.x - pA.x) + dz * (pC.z - pA.z));
   const cad = effort.cadence ?? (effort.watts > 4 ? 85 : 0); anglePedale += cad / 60 * 6.283 * dt;
@@ -1395,11 +1706,11 @@ function image(t) {
   for (const r of roues) r.rotation.x += etat.vitesse / .34 * dt;
 
   // Caméra, dans le dos
-  parcours.point(s - 6.2, pD); camera.position.copy(pD).addScaledVector(cote, 1.1); camera.position.y = Math.max(pD.y, pA.y - .6) + 2.5;
-  parcours.point(s + 7, pC); camera.lookAt(pC.x + cote.x * 1.1, pC.y + 1.15, pC.z + cote.z * 1.1);
+  parcours.point(s - 6.2, pD); camera.position.copy(pD).addScaledVector(cote, 1.1); camera.position.y = (enPhoto ? pD.y : Math.max(pD.y, pA.y - .6)) + hautCam;
+  parcours.point(s + 7, pC); camera.lookAt(pC.x + cote.x * 1.1, pC.y + hautCam - 1.35, pC.z + cote.z * 1.1);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  photos.avancer(s - 6.2, dt); const plein = photos.force >= 1;
+  const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   if (arche.visible) { matHalo.opacity = .3 + .14 * Math.sin(t / 170); if (s > posArche + 12) arche.visible = false; }
   texVagues.offset.set(t / 90000, t / 60000);
@@ -1413,9 +1724,9 @@ function image(t) {
 
   if (t - tHud > 200) {
     tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð' : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
-    majSeance(); dessinerPosition(pA, pente);
+    simulerPente(pente); nomVue(); majSeance(); dessinerPosition(pA, pente);
     $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
-    $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(s / 1000);
+    $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif';
   }
   // Si la tablette peine, on baisse un peu la finesse de l'image
@@ -1426,16 +1737,9 @@ function image(t) {
 /* =====================================================================
    14. DÉMARRAGE
    ===================================================================== */
-$('ftp').value = w.ftp; w.dernier = performance.now(); setInterval(avancerSeance, 200);
-let pointsDepart, souci = '';
-try {
-  const r = await fetch(FICHIER_GPX, { cache: 'no-cache' }); if (!r.ok) throw new Error('absent');
-  pointsDepart = lireGpx(await r.text());
-} catch (e) { souci = e.message.startsWith('Ce') ? e.message : `Fichier ${FICHIER_GPX} introuvable.`; pointsDepart = circuitDemo(); }
-try { await installer(pointsDepart); } catch (e) { souci = e.message; await installer(circuitDemo(), false); }
-if (souci) message(souci + ' Je lance un circuit de démonstration : utilise « Importer GPX » pour charger le tien.', 9000);
-redimensionner(); $('chargement').hidden = true; requestAnimationFrame(image);
-window.simu = { photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+changerFtp(w.ftp); w.dernier = performance.now(); setInterval(avancerSeance, 200);
+redimensionner(); requestAnimationFrame(image); preparerAccueil();
+window.simu = { avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
