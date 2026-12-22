@@ -63,6 +63,9 @@
   .ble[data-etat="ok"]::before { background: var(--ok); }
   .ble[data-etat="erreur"]::before { background: var(--alerte); }
   .ble small { display: block; font-weight: 400; font-size: 12px; color: var(--doux); }
+  #appareils button small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); }
+  .choix { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 2px; font-size: 14px; color: var(--doux); }
+  .choix select { min-height: 44px; width: 100%; font: inherit; font-size: 15px; font-weight: 500; color: var(--texte); background: #21404e; border: 1px solid var(--trait); border-radius: 10px; padding: 0 8px; }
   #appareils button:not(.ble) { font-size: 13px; padding: 0 4px; min-height: 44px; }
 
   /* En bas */
@@ -179,6 +182,8 @@
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
   <button id="menu">Menu</button>
   <button id="pleinEcran">Plein écran</button>
+  <button id="bSaison" aria-label="Changer de saison"></button>
+  <button id="bMeteo" aria-label="Changer la météo"></button>
   <button id="vue" style="grid-column:1/-1">Vue</button>
 </section>
 
@@ -218,6 +223,8 @@
       <button class="ble" data-ble="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
       <button class="ble" data-ble="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
       <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
+      <label class="choix">Saison<select id="sSaison"></select></label>
+      <label class="choix">Météo<select id="sMeteo"></select></label>
     </section>
     <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX</button></section>
     <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
@@ -284,6 +291,9 @@ const PROGRAMMES = [
   { id: 'sprint8', nom: 'Sprints courts', type: 'Sprint', info: '8 × 15 s à 170 %, repos complet', blocs: [chauffe(12, .8), ...serie(8, 'Sprint', 15, 1.7, 165), calme(8)] },
   { id: 'anaero6', nom: 'Puissance 1 minute', type: 'Sprint', info: '6 × 1 min à 135 %', blocs: [chauffe(12, .85), ...serie(6, 'Effort', 60, 1.35, 240), calme(8)] },
 ];
+const VENT_RALENTIT = true;      // le vent de face ralentit le cycliste à l'écran (ne change pas la résistance du Kickr)
+const HERBE_3D = false;          // true = touffes d'herbe en relief au bord de la route
+const LARGEUR_ROUTE_MIN = 5.6;   // largeur minimale de la route à l'écran, en mètres
 const DIFFICULTE_PENTE = 1;     // roulage libre : 1 = pente réelle, 0.5 = moitié moins dure
 
 /* =====================================================================
@@ -389,14 +399,14 @@ function chercheurRoutes(routes) {
   const C = 25, cases = new Map();
   for (const t of routes) for (let k = 0; k + 1 < t.ligne.length; k++) {
     const [ax, az] = t.ligne[k], [bx, bz] = t.ligne[k + 1], l = Math.hypot(bx - ax, bz - az); if (l < .05) continue;
-    const seg = { ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l, larg: t.largeur }, vus = new Set();
+    const seg = { ax, az, ux: (bx - ax) / l, uz: (bz - az) / l, l, larg: t.largeur, malus: t.chemin ? 9 : 0 }, vus = new Set();
     for (let s = 0; s <= l + 12; s += 12) { const u = Math.min(s, l), q = Math.floor((ax + seg.ux * u) / C) * 100003 + Math.floor((az + seg.uz * u) / C); if (!vus.has(q)) { vus.add(q); if (!cases.has(q)) cases.set(q, []); cases.get(q).push(seg); } }
   }
   return (x, z, tx, tz, max) => {
     let best = null, bd = max; const ci = Math.floor(x / C), cj = Math.floor(z / C);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const g of cases.get((ci + a) * 100003 + cj + b) || []) {
       const c = Math.abs(g.ux * tx + g.uz * tz); if (c < .8) continue;
-      const u = borne((x - g.ax) * g.ux + (z - g.az) * g.uz, 0, g.l), dx = g.ax + g.ux * u - x, dz = g.az + g.uz * u - z, d = Math.hypot(dx, dz) + (1 - c) * 12;
+      const u = borne((x - g.ax) * g.ux + (z - g.az) * g.uz, 0, g.l), dx = g.ax + g.ux * u - x, dz = g.az + g.uz * u - z, d = Math.hypot(dx, dz) + (1 - c) * 12 + g.malus;
       if (d < bd) { bd = d; best = { dx, dz, larg: g.larg }; }
     }
     return best;
@@ -441,8 +451,8 @@ function construireParcours(points, routes = null) {
   const chercher = routes?.length ? chercheurRoutes(routes) : null, cale = chercher ? recaler(r, chercher) : 0;
   r = reechantillonner(lisserBoucle(r.X, cale > .6 ? 1.3 : 2.2), lisserBoucle(r.Y, 45 / r.pas), lisserBoucle(r.Z, cale > .6 ? 1.3 : 2.2), 5);
   // Demi-largeur réelle de la chaussée
-  let demi = new Float64Array(r.N).fill(2.75);
-  if (cale > .3) { for (let i = 0; i < r.N; i++) { const [tx, tz] = direction(r, i, 1), q = chercher(r.X[i], r.Z[i], tx, tz, 7); demi[i] = q ? borne(q.larg / 2, 1.7, 3.8) : i ? demi[i - 1] : 2.75; } demi = lisserBoucle(demi, 5); }
+  let demi = new Float64Array(r.N).fill(2.75), vraie = demi;
+  if (cale > .3) { for (let i = 0; i < r.N; i++) { const [tx, tz] = direction(r, i, 1), q = chercher(r.X[i], r.Z[i], tx, tz, 7); demi[i] = q ? borne(q.larg / 2, 1.7, 3.8) : i ? demi[i - 1] : 2.75; } vraie = lisserBoucle(demi, 5); demi = vraie.map(v => Math.max(v, LARGEUR_ROUTE_MIN / 2)); }
 
   // Index spatial : retrouve vite les points de route proches d'un endroit
   const TAILLE = 30, cases = new Map();
@@ -506,7 +516,7 @@ function construireParcours(points, routes = null) {
   };
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < N; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); z0 = Math.min(z0, Z[i]); z1 = Math.max(z1, Z[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); }
-  return { demi, cale, X, Y, Z, N, L, pas, pente, leve, dPlus, ecart, allerRetour, point, proche, versXZ, versLatLon, ech, X17, Y17, x0, x1, z0, z1, y0, y1 };
+  return { demi, vraie, cale, X, Y, Z, N, L, pas, pente, leve, dPlus, ecart, allerRetour, point, proche, versXZ, versLatLon, ech, X17, Y17, x0, x1, z0, z1, y0, y1 };
 }
 
 /* =====================================================================
@@ -520,7 +530,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, 1, 1, 24000);
 const HORIZON = new THREE.Color('#d3e4ea');
 scene.fog = new THREE.Fog(HORIZON, 500, 7500);
-scene.add(new THREE.HemisphereLight('#dcebff', '#75805a', 1.3));
+const voute = new THREE.HemisphereLight('#dcebff', '#75805a', 1.3); scene.add(voute);
 const soleil = new THREE.DirectionalLight('#fff0d2', 3.1);
 const VERS_SOLEIL = new THREE.Vector3(-.6, .75, .45).normalize();
 soleil.position.copy(VERS_SOLEIL); scene.add(soleil, soleil.target);
@@ -551,7 +561,7 @@ function assembler(parties) {
 const toile = (l, h, dessin) => { const c = document.createElement('canvas'); c.width = l; c.height = h; dessin(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
 
 // --- Ciel, nuages et Chartreuse : ils suivent la caméra (toujours au loin)
-const lointain = new THREE.Group(); scene.add(lointain);
+const lointain = new THREE.Group(); scene.add(lointain); let majCiel;
 {
   const g = new THREE.SphereGeometry(20000, 24, 24), p = g.attributes.position, col = [], c = new THREE.Color(), haut = new THREE.Color('#4f9bd3');
   for (let i = 0; i < p.count; i++) { c.copy(HORIZON).lerp(haut, Math.pow(borne(p.getY(i) / 20000 * 1.5, 0, 1), .7)); col.push(c.r, c.g, c.b); }
@@ -565,6 +575,11 @@ const lointain = new THREE.Group(); scene.add(lointain);
     const a = i / 11 * 6.283 + hasard(i, 9), r = 15500, t = 3600 + hasard(i, 5) * 3000;
     s.position.set(Math.cos(a) * r, 3300 + hasard(i, 7) * 3600, Math.sin(a) * r); s.scale.set(t, t * .42, 1); s.renderOrder = -9; lointain.add(s);
   }
+
+  majCiel = (horizon, zenith, gris) => {
+    const C = g.attributes.color, a = new THREE.Color(); for (let i = 0; i < p.count; i++) { a.copy(horizon).lerp(zenith, Math.pow(borne(p.getY(i) / 20000 * 1.5, 0, 1), .7)); C.setXYZ(i, a.r, a.g, a.b); } C.needsUpdate = true;
+    for (const s of lointain.children) if (s.isSprite) { s.material.color.setScalar(1 - .35 * gris); s.material.opacity = .85 * (1 - lisse(.75, 1, gris)); }
+  };
 
   // Massif de la Chartreuse : à l'est (x positif), forêts en bas, falaises claires en haut
   const cols = 110, profil = [0, .3, .52, .6, .93, 1, .8], pos = [], couleurs = [], idx = [];
@@ -596,12 +611,35 @@ const geoMaison = (() => {   // maison à grand toit pentu
   const f = (x, y, z) => new THREE.BoxGeometry(.9, 1.2, .1).translate(x, y, z);
   return assembler([[new THREE.BoxGeometry(8.4, 5.2, 6.4).translate(0, 1.8, 0), '#e2d2b0'], [toit, '#8a4b36'], ...[-2.6, 0, 2.6].flatMap(x => [[f(x, 2.6, 3.22), '#4d5f68'], [f(x, 2.6, -3.22), '#4d5f68']])]);
 })();
-const matObjet = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const matObjet = new THREE.MeshLambertMaterial({ vertexColors: true });
 const MAX = { sapin: 4000, feuillu: 7000, maison: 260 };
 const foule = {};
 for (const [nom, geo] of [['sapin', geoSapin], ['feuillu', geoFeuillu], ['maison', geoMaison]]) {
   const m = foule[nom] = new THREE.InstancedMesh(geo, matObjet, MAX[nom]);
   m.frustumCulled = false; m.count = 0; scene.add(m);
+}
+
+// --- Saisons et météo dans les matériaux
+const TEMPS = { uNeige: { value: 0 }, uMouille: { value: 0 }, uJour: { value: 1 }, uHerbe: { value: new THREE.Vector3(1, 1, 1) }, uSaison: { value: 0 }, uCiel: { value: new THREE.Color(1, 1, 1) }, uVent: { value: 0 } };
+const TEMPS_GLSL = 'uniform float uNeige, uMouille, uJour, uSaison; uniform vec3 uHerbe, uCiel;\n';
+const SOL_SAISON = `
+{ float l = dot(diffuseColor.rgb, vec3(.3, .59, .11)), v = smoothstep(-.01, .035, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uHerbe * l, v * uSaison); diffuseColor.rgb *= 1. - .28 * uMouille;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9) * (.62 + .38 * smoothstep(0., .16, l)), clamp(uNeige * 1.35 - .3 * (1. - smoothstep(0., .1, l)), 0., .96)); }`;
+function avecTemps(mat, genre) {
+  const avant = mat.onBeforeCompile; mat.customProgramCacheKey = () => 'temps-' + genre;
+  mat.onBeforeCompile = s => {
+    avant?.call(mat, s); Object.assign(s.uniforms, TEMPS, { vent }); s.fragmentShader = TEMPS_GLSL + s.fragmentShader;
+    const neige = { feuille: 'max(0., haut) * .9', image: '.25 + .6 * max(0., haut)', toit: 'smoothstep(.2, .6, abs(haut)) * 1.1', objet: 'smoothstep(.1, .8, haut)', route: '1.' }[genre];
+    let c = `#include <color_fragment>\nfloat haut = dot(normalize(vNormal), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)); float couche = uNeige * (${neige});\n`;
+    if (genre === 'route') c += `float x = abs(vMapUv.x - .5), piste = smoothstep(.1, .03, abs(x - .235)) + .5 * smoothstep(.06, .0, abs(vMapUv.x - .5)); couche *= 1. - .75 * min(1., piste); diffuseColor.rgb *= 1. - .5 * uMouille;\n`;
+    if (genre === 'feuille') c += 'if (vMapUv.x > .5 && vMapUv.y < .5) diffuseColor.rgb = texture2D(map, vMapUv).rgb * .62;\n';   // écorce : garde sa couleur en toute saison
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', c + 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.8, .84, .9), clamp(couche, 0., .95));');
+    if (genre === 'route' || genre === 'toit') s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `{ float rasant = pow(1. - abs(dot(normalize(vNormal), normalize(vViewPosition))), 4.); outgoingLight = mix(outgoingLight, uCiel, uMouille * rasant * ${genre === 'route' ? '.75' : '.35'}); }\n#include <opaque_fragment>`);
+    if (genre === 'feuille') s.vertexShader = 'uniform float vent, uVent;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\nfloat ph = instanceMatrix[3].x * .3 + instanceMatrix[3].z * .23; transformed.x += position.y * position.y * uVent * (.05 * sin(vent * 1.7 + ph) + .03 * sin(vent * 4.3 + ph * 2. + position.z * 4.) + .05);\n#endif');
+    if (genre === 'image') s.vertexShader = 'uniform float vent, uVent;\n' + s.vertexShader.replace('vec4 mvPosition = viewMatrix', 'lieu.x += position.y * position.y * uVent * (.35 * sin(vent * 1.7 + centre.x * .3 + centre.z * .23) + .3);\n      vec4 mvPosition = viewMatrix');
+  };
+  return mat;
 }
 
 // --- Végétation détaillée : feuillage en petites touffes de près, image de l'arbre de loin
@@ -627,7 +665,7 @@ atlas.anisotropy = 4;
 const CASES = { a: [0, .5], b: [.5, .5], sapin: [0, 0], bois: [.5, 0] };
 const unSens = t => t.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
 const matFeuillage = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: .45, side: THREE.DoubleSide, vertexColors: true });
-matFeuillage.onBeforeCompile = s => { s.fragmentShader = unSens(s.fragmentShader); };
+matFeuillage.onBeforeCompile = s => { s.fragmentShader = unSens(s.fragmentShader); }; avecTemps(matFeuillage, 'feuille');
 function modele(proportion, construire) {   // hauteur 1, rayon du houppier 1
   const pos = [], nor = [], uv = [], col = [], idx = [];
   const carte = (P, U, W, N, cas, o) => {   // P = milieu du bas, U = demi-largeur, W = hauteur
@@ -668,6 +706,15 @@ const MODELES = {
     for (const a of [0, 1.571]) c([0, .88, 0], [Math.cos(a) * .022, 0, Math.sin(a) * .022], [0, .13, 0], [0, 1, 0], 'sapin', 1.05); })],
   buisson: [.62, 1.4, modele(.62, c => houppier(c, 41, [[0, .42, 0, .42, .42], [.24, .36, .12, .34, .36], [-.22, .34, -.14, .34, .34]], 40, .2, 0))],
 };
+// Arbres nus de l'hiver : un tronc et des branches qui se divisent
+const arbreNu = (graine, large) => (c, f) => {
+  const h = suiteHasard(graine), pousser = (A, D, l, e, n) => {
+    const B = A.map((v, i) => v + D[i] * l); if (n) f(A, B, e, e * .62, n > 2 ? 5 : 3); else { const P = V3(-D[2], 0, D[0]).normalize().multiplyScalar(.0032), N = V3(D[0], .6, D[2]).normalize(); c(A, P.toArray(), D.map(v => v * l), N.toArray(), 'bois', .75); return; }
+    const k = n > 1 ? 4 : 3; for (let i = 0; i < k; i++) { const a = (i + h() * .7) / k * 6.283 + n, o = large * (.6 + h() * .55), d = [D[0] + Math.cos(a) * o, D[1] * .8 + .12, D[2] + Math.sin(a) * o], m = Math.hypot(...d), t = i ? .55 + h() * .42 : 1; pousser(A.map((v, j) => v + (B[j] - v) * t), d.map(v => v / m), l * (.6 + h() * .16), e * .56, n - 1); }
+  };
+  pousser([0, -.03, 0], [0, 1, 0], .33, .021, 4);
+};
+const NUS = { chene: [.33, 1.32, modele(.33, arbreNu(7, .85))], hetre: [.24, 1.35, modele(.24, arbreNu(19, .55))] };
 const matImage = new THREE.MeshLambertMaterial({ alphaTest: .32 });
 function imageArbre([proportion, bord, geo]) {   // photographie le modèle détaillé, pour l'afficher au loin
   const l = 256, h = 384, cible = new THREE.WebGLRenderTarget(l, h), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-bord, bord, 1.12, -.02, -20, 20), px = new Uint8Array(l * h * 4);
@@ -685,6 +732,7 @@ function imageArbre([proportion, bord, geo]) {   // photographie le modèle dét
       .replace('#include <project_vertex>', `vec3 lieu = centre + droite * position.x * miroir * length(instanceMatrix[0].xyz) + vec3(0., position.y * length(instanceMatrix[1].xyz), 0.);
       vec4 mvPosition = viewMatrix * vec4(lieu, 1.); gl_Position = projectionMatrix * mvPosition;`);
   };
+  avecTemps(mat, 'image');
   const g = new THREE.PlaneGeometry(2 * bord, 1.14).translate(0, .55, 0);
   return { mat, g, moyenne: m.map(v => v / 255) };
 }
@@ -693,7 +741,8 @@ for (const nom in MODELES) {
   const im = imageArbre(MODELES[nom]), nb = { chene: 7000, hetre: 5000, sapin: 6000, buisson: 3500 }[nom];
   const pres = new THREE.InstancedMesh(MODELES[nom][2], matFeuillage, PRES_MAX), loin = new THREE.InstancedMesh(im.g, im.mat, nb);
   for (const m of [pres, loin]) { m.count = 0; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); scene.add(m); } pres.castShadow = pres.receiveShadow = true;
-  foret[nom] = { pres, loin, moyenne: im.moyenne, max: nb };
+  const nu = NUS[nom] && imageArbre(NUS[nom]);
+  foret[nom] = { pres, loin, moyenne: im.moyenne, max: nb, habit(hiver) { if (!nu) return; pres.geometry = (hiver ? NUS : MODELES)[nom][2]; loin.material = hiver ? nu.mat : im.mat; } };
 }
 // Herbe du bord de route
 const HERBE_MAX = 9000;
@@ -713,22 +762,23 @@ const dessinRoute = marquage => toile(256, 1024, x => {   // enrobé usé, bords
   for (let i = 0; i < 30000; i++) { const g = 70 + h() * 105 | 0; x.fillStyle = `rgba(${g},${g},${g + 4},.26)`; x.fillRect(h() * 256, h() * 1024, 1.3, 1.3); }
   for (let i = 0; i < 4; i++) { x.fillStyle = `rgba(${h() < .5 ? '48,48,52' : '135,134,132'},.09)`; x.fillRect(30 + h() * 150, h() * 900, 26 + h() * 50, 60 + h() * 120); }   // reprises
   x.strokeStyle = 'rgba(48,48,52,.3)'; x.lineWidth = 1; for (let i = 0; i < 4; i++) { let a = 30 + h() * 196, b = h() * 1024; x.beginPath(); x.moveTo(a, b); for (let k = 0; k < 9; k++) x.lineTo(a += (h() - .5) * 18, b += 12 + h() * 14); x.stroke(); }
-  if (marquage) { x.fillStyle = 'rgba(238,238,230,.88)'; for (const y of [0, 512]) x.fillRect(125, y, 5, 128); x.fillRect(24, 0, 4, 1024); x.fillRect(228, 0, 4, 1024); x.fillStyle = 'rgba(105,106,110,.5)'; for (let i = 0; i < 1500; i++) x.fillRect((h() < .3 ? 125 : h() < .5 ? 24 : 228) + h() * 5, h() * 1024, 1.5, 1.5 + h() * 3); }
+  { x.fillStyle = 'rgba(238,238,230,.88)'; if (marquage) for (const y of [0, 512]) x.fillRect(125, y, 5, 128); x.fillRect(24, 0, 4, 1024); x.fillRect(228, 0, 4, 1024); x.fillStyle = 'rgba(105,106,110,.5)'; for (let i = 0; i < 1500; i++) x.fillRect((marquage && h() < .3 ? 125 : h() < .5 ? 24 : 228) + h() * 5, h() * 1024, 1.5, 1.5 + h() * 3); }
   const im = x.getImageData(0, 0, 256, 1024), D = im.data;   // accotement : gravier puis transparence
   for (let j = 0; j < 1024; j++) for (let i = 0; i < 256; i++) { const b = Math.min(i, 255 - i), c = i < 128 ? 1 : 2, lim = 9 + 5 * Math.sin(j / 1024 * 6.283 * 7 + c) + 3 * Math.sin(j / 1024 * 6.283 * 19 + c * 2) + (hasard(i, j) - .5) * 7, k = (j * 256 + i) * 4; if (b < lim + 5) { const t = borne((lim + 5 - b) / 8, 0, 1), g = 118 + hasard(i, j + 5) * 60; D[k] = melange(D[k], g, t); D[k + 1] = melange(D[k + 1], g * .93, t); D[k + 2] = melange(D[k + 2], g * .8, t); D[k + 3] = 255 * borne((b - lim + 7) / 5, 0, 1); } }
   x.putImageData(im, 0, 0);
 });
-const matRoutes = [false, true].map(q => { const t = dessinRoute(q); t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, rendu.capabilities.getMaxAnisotropy()); return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide, transparent: true }); });
+const matRoutes = [false, true].map(q => { const t = dessinRoute(q); t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(8, rendu.capabilities.getMaxAnisotropy()); return avecTemps(new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide, transparent: true }), 'route'); });
 const matSol = new THREE.MeshLambertMaterial({ vertexColors: true });
 const zoneFine = { value: new THREE.Vector4() };   // là où le relief détaillé remplace le relief lointain
 const matSolLoin = new THREE.MeshLambertMaterial({ vertexColors: true });
+for (const m of [matSol]) m.onBeforeCompile = s => { Object.assign(s.uniforms, TEMPS); s.fragmentShader = TEMPS_GLSL + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>' + SOL_SAISON); };
 // Photos IGN un peu ternes : on ravive les couleurs
 const COULEURS = 'float lum = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = max(vec3(0.), mix(vec3(lum), diffuseColor.rgb, 1.35)) * 1.12;';
 // Cache le relief grossier là où un relief plus précis est affiché
 const trouer = (materiau, zone) => { materiau.onBeforeCompile = s => {
-  s.uniforms.zoneFine = zone;
+  s.uniforms.zoneFine = zone; Object.assign(s.uniforms, TEMPS);
   s.vertexShader = 'varying vec2 vXZ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz;');
-  s.fragmentShader = 'varying vec2 vXZ;\nuniform vec4 zoneFine;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nif (vXZ.x > zoneFine.x && vXZ.x < zoneFine.z && vXZ.y > zoneFine.y && vXZ.y < zoneFine.w) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n' + COULEURS + '\n#endif');
+  s.fragmentShader = TEMPS_GLSL + 'varying vec2 vXZ;\nuniform vec4 zoneFine;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nif (vXZ.x > zoneFine.x && vXZ.x < zoneFine.z && vXZ.y > zoneFine.y && vXZ.y < zoneFine.w) discard;').replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n' + COULEURS + SOL_SAISON + '\ndiffuseColor.rgb *= uJour;\n#endif');
 }; return materiau; };
 trouer(matSolLoin, zoneFine);
 const texVagues = toile(128, 128, x => {
@@ -748,14 +798,14 @@ const texVide = new THREE.DataTexture(new Uint8Array(4), 1, 1); texVide.needsUpd
 const grain = this_ => s => {
   s.uniforms.grain = { value: texGrain }; s.uniforms.canopee = this_.canopee; s.uniforms.zoneBois = this_.zone;
   s.vertexShader = 'attribute float bord;\nvarying float vBord;\nvarying vec2 vXZ;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvXZ = position.xz; vBord = bord;');
-  s.fragmentShader = 'varying float vBord;\nvarying vec2 vXZ;\nuniform sampler2D grain;\nuniform sampler2D canopee;\nuniform vec4 zoneBois;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  Object.assign(s.uniforms, TEMPS); s.fragmentShader = TEMPS_GLSL + 'varying float vBord;\nvarying vec2 vXZ;\nuniform sampler2D grain;\nuniform sampler2D canopee;\nuniform vec4 zoneBois;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
 ${COULEURS}
 float brin = texture2D(grain, vXZ / 5.).r, touffe = texture2D(grain, vXZ / 41.).r;
 diffuseColor.rgb = mix(vec3(.075, .125, .035), diffuseColor.rgb, smoothstep(.0, .11, lum));   // ombres de la photo : herbe à l'ombre
 float bois = zoneBois.z > 0. ? smoothstep(.05, .1, texture2D(canopee, (vXZ - zoneBois.xy) / zoneBois.z).r) * (1. - smoothstep(70., 190., distance(vXZ, cameraPosition.xz))) : 0.;
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.085, .1, .035), vec3(.17, .125, .07), smoothstep(.4, .62, touffe)), bois * .85);   // sous les arbres : mousse et feuilles mortes
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .225, .06) * (.7 + .6 * touffe), vBord * (1. - .5 * bois));   // bas-côté herbeux
-diffuseColor.rgb *= .5 + brin;`);
+diffuseColor.rgb *= .8 + .4 * brin;` + SOL_SAISON);
 };
 // Maisons : crépi et tuiles
 const texCrepi = toile(256, 256, x => { x.fillStyle = '#e9e6e0'; x.fillRect(0, 0, 256, 256); const h = suiteHasard(61); for (let i = 0; i < 14000; i++) { const v = 205 + h() * 50 | 0; x.fillStyle = `rgba(${v},${v},${v},.5)`; x.fillRect(h() * 256, h() * 256, 2, 2); } for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(150,140,120,${.01 + h() * .02})`; x.fillRect(h() * 256, 0, 6 + h() * 30, 256); } });
@@ -763,6 +813,7 @@ const texTuiles = toile(256, 256, x => { const h = suiteHasard(62); x.fillStyle 
 const texPierre = toile(256, 256, x => { const h = suiteHasard(63); x.fillStyle = '#b9b2a4'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 14; j++) for (let i = -1; i < 9; ) { const l = .6 + h() * .9, v = 165 + h() * 75 | 0; x.fillStyle = `rgb(${v},${v * .97 | 0},${v * .9 | 0})`; x.beginPath(); x.roundRect(i * 30 + 1.5, j * 18.3 + 1.5, l * 30 - 3, 15.5, 5); x.fill(); i += l; } });
 for (const t of [texCrepi, texTuiles, texPierre]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
 const matBati = [new THREE.MeshLambertMaterial({ map: texCrepi, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texTuiles, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texPierre, vertexColors: true, side: THREE.DoubleSide })];
+avecTemps(matBati[1], 'toit');
 // Forme réelle d'un toit : on cherche le modèle (plat, 1 pan, 2 pans, croupes) qui colle le mieux aux points laser.
 // Un toit = le minimum de quelques plans y = a·u + b·v + c, dans le repère du bâtiment.
 const couper = (P, a, b, c) => {   // garde la partie où a·u + b·v + c >= 0
@@ -824,6 +875,106 @@ function separer(P, tous, prof = 0) {
   return mieux ? mieux.flatMap(([q, S]) => separer(q, S, prof + 1)) : [P];
 }
 let parcours = null, monde = null;
+/* ---------------------------------------------------------------------
+   SAISONS ET MÉTÉO
+   --------------------------------------------------------------------- */
+const SAISONS = {   // herbe : couleur du sol vert ; feuillage : teintes possibles des arbres
+  auto: { nom: 'Selon la date' },
+  printemps: { nom: 'Printemps', herbe: [.78, 1.36, .3], force: .6, chance: { soleil: 4, nuages: 3, pluie: 3, vent: 2, brouillard: 1 } },
+  ete: { nom: 'Été', herbe: [1, 1, 1], force: 0, chance: { soleil: 7, nuages: 2, pluie: 1, vent: 1, averse: 1 } },
+  automne: { nom: 'Automne', herbe: [1.32, 1.03, .34], force: .55, chance: { soleil: 2, nuages: 3, pluie: 3, vent: 3, brouillard: 3 } },
+  hiver: { nom: 'Hiver', herbe: [1.06, 1.03, .66], force: .55, chance: { soleil: 2, nuages: 3, neige: 4, vent: 1, brouillard: 2 } },
+};
+const METEOS = {   // c = nuages (0 à 1), vue = visibilité en m, pluie/neige = intensité, vent en m/s
+  auto: { nom: 'Variable' }, reelle: { nom: 'Vraie météo du moment' },
+  soleil: { nom: 'Soleil', c: 0, vue: 9e4, pluie: 0, neige: 0, vent: 1.5 }, nuages: { nom: 'Nuageux', c: .62, vue: 4e4, pluie: 0, neige: 0, vent: 3 },
+  pluie: { nom: 'Pluie', c: .92, vue: 4200, pluie: .55, neige: 0, vent: 4 }, averse: { nom: 'Grosse pluie', c: 1, vue: 1500, pluie: 1, neige: 0, vent: 8 },
+  neige: { nom: 'Neige', c: .95, vue: 1100, pluie: 0, neige: 1, vent: 3 }, brouillard: { nom: 'Brouillard', c: .97, vue: 260, pluie: 0, neige: 0, vent: .5 }, vent: { nom: 'Grand vent', c: .35, vue: 6e4, pluie: 0, neige: 0, vent: 10 },
+};
+const meteo = (() => {
+  const lire = (k, T, d) => { const v = memoire.lire(k, d); return T[v] ? v : d; };
+  let saison = lire('saison', SAISONS, 'auto'), mode = lire('meteo', METEOS, 'auto'), actuelle = 'soleil', reste = 0, rapide = 1, direct = null, demande = 0, cap = 0.7, ciel = [-1], face = 0;
+  const E = { c: 0, vue: 9e4, pluie: 0, neige: 0, vent: 1.5, sol: 0, mouille: 0 };
+  const laquelle = () => { if (saison !== 'auto') return saison; const d = new Date(), j = (d.getMonth() + 1) * 100 + d.getDate(); return j < 320 || j >= 1221 ? 'hiver' : j < 621 ? 'printemps' : j < 922 ? 'ete' : 'automne'; };
+  // Pluie, flocons et feuilles mortes : ils tournent dans une boîte autour de la caméra
+  const boite = new THREE.Vector3(26, 15, 26), parts = {};
+  const VERT = `uniform vec3 pos, cam, boite, trait; uniform float taille, t, agite; attribute float bout; attribute vec4 graine; varying float vA; varying vec4 vG;
+    void main() { vec3 b = position * boite + pos; b.xz += agite * vec2(sin(t * graine.x * 2. + graine.y * 6.), cos(t * graine.z * 2. + graine.w * 6.)); vec3 w = mod(b - cam + boite * .5, boite) - boite * .5; vec4 m = viewMatrix * vec4(w + cam + trait * bout, 1.);
+      gl_Position = projectionMatrix * m; float d = length(w); vA = smoothstep(14., 8., d) * smoothstep(.6, 1.8, d); vG = graine; gl_PointSize = taille * (.6 + .8 * graine.x) / max(.5, -m.z); }`;
+  const creer = (nom, n, ligne, couleur, frag) => {
+    const k = ligne ? 2 : 1, P = new Float32Array(n * k * 3), B = new Float32Array(n * k), G = new Float32Array(n * k * 4), h = suiteHasard(n);
+    for (let i = 0; i < n; i++) { const a = [h(), h(), h()], g = [h(), h(), h(), h()]; for (let j = 0; j < k; j++) { P.set(a, (i * k + j) * 3); G.set(g, (i * k + j) * 4); B[i * k + j] = j; } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('bout', new THREE.BufferAttribute(B, 1)); g.setAttribute('graine', new THREE.BufferAttribute(G, 4));
+    const u = { pos: { value: new THREE.Vector3() }, cam: { value: new THREE.Vector3() }, boite: { value: boite }, trait: { value: new THREE.Vector3() }, taille: { value: 1 }, t: { value: 0 }, agite: { value: 0 }, couleur: { value: new THREE.Color(couleur) }, force: { value: 1 } };
+    const o = new (ligne ? THREE.LineSegments : THREE.Points)(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader: VERT, fragmentShader: `uniform vec3 couleur; uniform float force, t; varying float vA; varying vec4 vG; void main() { float a = force * vA; vec3 c = couleur; ${frag} gl_FragColor = vec4(c, a);\n#include <colorspace_fragment>\n }`, transparent: true, depthWrite: false }));
+    o.frustumCulled = false; o.visible = false; o.renderOrder = 5; o.layers.set(1); scene.add(o); parts[nom] = { o, u, n: n * k };
+  };
+  creer('pluie', 5200, true, '#c9d6df', 'a *= .55;');
+  creer('neige', 5600, false, '#ffffff', 'float d = length(gl_PointCoord - .5); a *= .92 * smoothstep(.5, .15, d);');
+  creer('feuilles', 170, false, '#a8652a', 'vec2 q = gl_PointCoord - .5; float r = t * (2. + vG.x * 3.) + vG.y * 6.; q = mat2(cos(r), -sin(r), sin(r), cos(r)) * q; q.y *= 1.4 + 1.2 * abs(sin(r * .7)); if (length(q) > .42) discard; c = mix(c, vec3(.75, .42, .06), vG.z); c *= .55 + .3 * vG.w;');
+  const animer = (nom, force, V, dt, vCam) => {
+    const { o, u, n } = parts[nom]; o.visible = force > .02; if (!o.visible) return;
+    u.pos.value.addScaledVector(V, dt); for (const k of ['x', 'y', 'z']) u.pos.value[k] %= boite[k]; u.cam.value.copy(camera.position); u.t.value = (u.t.value + dt) % 600;
+    u.trait.value.copy(V).sub(vCam).multiplyScalar(-.022); u.force.value = Math.min(1, .5 + force * .5); o.geometry.setDrawRange(0, Math.floor(n * Math.min(1, force) * (qualite.niveau > 1 ? .45 : 1) / 2) * 2);
+  };
+  async function vraie() {   // Open-Meteo : gratuit, sans clé
+    demande = Date.now(); if (!parcours) { demande = 0; return; } const [la, lo] = parcours.versLatLon((parcours.x0 + parcours.x1) / 2, (parcours.z0 + parcours.z1) / 2);
+    try {
+      const j = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la.toFixed(2)}&longitude=${lo.toFixed(2)}&current=temperature_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`, { signal: AbortSignal.timeout(12000) })).json(), q = j.current; if (!q || !Number.isFinite(q.weather_code)) throw new Error(j.reason || 'réponse vide');
+      const k = q.weather_code, neige = (k >= 71 && k <= 77) || k === 85 || k === 86, pluie = !neige && k >= 51, base = neige ? METEOS.neige : pluie ? (q.precipitation > 2.5 || k === 65 || k === 82 || k >= 95 ? METEOS.averse : METEOS.pluie) : k === 45 || k === 48 ? METEOS.brouillard : q.cloud_cover > 45 ? METEOS.nuages : METEOS.soleil;
+      direct = { ...base, vent: Math.min(16, q.wind_speed_10m || 0), degres: Math.round(q.temperature_2m) }; if (!neige && !pluie && base.c < .9) direct.c = q.cloud_cover / 100 * .9;
+      cap = ((q.wind_direction_10m || 0) + 180) * Math.PI / 180; rapide = 1; message(`Météo réelle : ${base.nom.toLowerCase()}, ${direct.degres} °C, vent ${Math.round(direct.vent * 3.6)} km/h.`, 5000);
+    } catch (e) { direct = null; console.warn('Météo réelle :', e.message); message('La vraie météo ne répond pas : je passe en météo variable en attendant.', 5000); }
+  }
+  const nomFace = () => { const v = Math.round(E.vent * 3.6), f = face / Math.max(.1, E.vent); return v < 4 ? 'pas de vent' : `${v} km/h ${f > .4 ? 'de face' : f < -.4 ? 'de dos' : 'de côté'}`; };
+  const etiquettes = () => {
+    const ecrire = (id, a, b) => { const k = a + '|' + b; if ($(id).dataset.k !== k) { $(id).dataset.k = k; $(id).replaceChildren(a, Object.assign(document.createElement('small'), { textContent: b })); } };
+    ecrire('bSaison', SAISONS[laquelle()].nom, saison === 'auto' ? 'saison du jour' : 'saison'); ecrire('bMeteo', mode === 'reelle' ? (direct ? `${direct.nom} ${direct.degres}°` : 'Variable') : METEOS[mode === 'auto' ? actuelle : mode].nom, nomFace());
+    $('sSaison').value = saison; $('sMeteo').value = mode;
+  };
+  let habit = '';
+  const changer = () => {   // nouvelle saison : couleurs du sol et des arbres
+    const k = laquelle(); if (k === habit) return; habit = k; const S = SAISONS[k]; TEMPS.uHerbe.value.set(...S.herbe); TEMPS.uSaison.value = S.force; for (const n in foret) foret[n].habit(k === 'hiver'); monde?.repeindre?.();
+  };
+  const regler = (s, m) => {
+    if (s) { saison = s; memoire.ecrire('saison', s); } if (m) { mode = m; memoire.ecrire('meteo', m); reste = 0; if (m === 'reelle') { direct = null; demande = 0; } } rapide = 1; changer(); etiquettes();
+  };
+  for (const [id, T] of [['sSaison', SAISONS], ['sMeteo', METEOS]]) { for (const k in T) $(id).append(new Option(T[k].nom, k)); $(id).onchange = e => regler(id === 'sSaison' && e.target.value, id === 'sMeteo' && e.target.value); }
+  const suivant = (T, v) => { const K = Object.keys(T); return K[(K.indexOf(v) + 1) % K.length]; };
+  $('bSaison').onclick = () => { regler(suivant(SAISONS, saison)); message(saison === 'auto' ? `Saison du jour : ${SAISONS[laquelle()].nom.toLowerCase()}.` : `Saison : ${SAISONS[saison].nom.toLowerCase()}.`, 2500); };
+  $('bMeteo').onclick = () => { regler(null, suivant(METEOS, mode)); if (mode !== 'reelle') message(`Météo : ${METEOS[mode].nom.toLowerCase()}.`, 2500); };
+  // Teinte d'un arbre selon la saison (a = hasard propre à l'arbre)
+  const teinte = (nom, a, c) => {
+    if (nom === 'sapin' || habit === 'ete' || !habit) return c;
+    if (habit === 'hiver') return nom === 'buisson' ? c.multiply(TMP.setRGB(1.25, .82, .75)) : c.setScalar(.85 + .3 * a);
+    if (habit === 'printemps') return nom !== 'buisson' && a > .9 ? c.multiply(TMP.setRGB(2.5, 1.55, 4.6)) : c.multiply(TMP.setRGB(1.12, 1.2, .8));
+    const k = a * 5 | 0; return c.multiply(TMP.setRGB(...[[1.9, .92, .3], [2.3, .78, .3], [1.55, 1.02, .4], [2.3, 1.12, .25], [1.1, .95, .7]][k]));
+  };
+  const TMP = new THREE.Color(), HZ = new THREE.Color(), ZN = new THREE.Color(), G1 = new THREE.Color('#aeb8bf'), G2 = new THREE.Color('#8d99a3'), NB = new THREE.Color('#d5dade'), BLEU = new THREE.Color('#4f9bd3'), W = new THREE.Vector3(), VC = new THREE.Vector3();
+  return {
+    get face() { return VENT_RALENTIT ? face : 0; }, get etat() { return { ...E, saison: laquelle(), mode, actuelle }; }, teinte, regler, etiquettes, changer, attributions: () => mode === 'reelle' && direct ? ' Météo : Open-Meteo.com' : '',
+    sauter() { rapide = 1e3; },
+    avancer(dt, dx, dz) {
+      changer(); if (mode === 'reelle' && Date.now() - demande > 9e5) vraie();
+      if ((reste -= dt) < 0) {   // météo variable : ça change toutes les 3 à 6 minutes
+        reste = 180 + Math.random() * 180; const L = Object.entries(SAISONS[laquelle()].chance).filter(([k]) => k !== actuelle || Math.random() < .2), S = L.reduce((s, q) => s + q[1], 0); let a = Math.random() * S; const avant = actuelle; for (const [k, v] of L) if ((a -= v) <= 0) { actuelle = k; break; }
+        if ((mode === 'auto' || (mode === 'reelle' && !direct)) && actuelle !== avant && etat.parcouru > 50) message({ soleil: 'Le soleil revient.', nuages: 'Des nuages arrivent.', pluie: 'La pluie arrive.', averse: 'Grosse averse !', neige: 'Il commence à neiger.', brouillard: 'Le brouillard tombe.', vent: 'Le vent se lève.' }[actuelle], 3500);
+      }
+      const T = mode === 'reelle' ? direct || METEOS[actuelle] : METEOS[mode === 'auto' ? actuelle : mode], v = rapide > 2 ? 1 : 1 - Math.exp(-dt / (rapide > .02 ? 1.6 : 9)); rapide = rapide > 2 ? 0 : Math.max(0, rapide - dt / 7);
+      for (const k of ['c', 'pluie', 'neige', 'vent']) E[k] += (T[k] - E[k]) * v; E.vue = Math.exp(melange(Math.log(E.vue), Math.log(T.vue), v));
+      const vs = v === 1 ? 1 : 1 - Math.exp(-dt / (rapide > .02 ? 3 : T.neige ? 45 : 90)); E.sol += ((T.neige ? 1 : laquelle() === 'hiver' ? .06 : 0) - E.sol) * vs; E.mouille += (Math.min(1, T.pluie * 1.6) - E.mouille) * (v === 1 ? 1 : vs * 2 > 1 ? 1 : vs * 2);
+      TEMPS.uNeige.value = E.sol; TEMPS.uMouille.value = E.mouille; TEMPS.uJour.value = 1 - .36 * E.c; TEMPS.uVent.value = E.vent / 10;
+      cap += (Math.sin(performance.now() / 41000) * .012) * dt; const rafale = 1 + .3 * Math.sin(performance.now() / 2300) * Math.sin(performance.now() / 5900); W.set(Math.sin(cap), 0, -Math.cos(cap)).multiplyScalar(E.vent * rafale); face = -(W.x * dx + W.z * dz) * .6;   // au ras du sol, le vent est plus faible
+      soleil.intensity = 3.1 * (1 - .9 * E.c); voute.intensity = 1.3 * (1 + .5 * E.c);
+      const br = lisse(1500, 300, E.vue); HZ.copy(HORIZON).lerp(G1, E.c).lerp(NB, Math.max(br, E.neige * .7)); ZN.copy(BLEU).lerp(G2, E.c).lerp(NB, Math.max(br, E.neige * .55)); TEMPS.uCiel.value.copy(HZ);
+      if (Math.abs(ciel[0] - E.c) + Math.abs(ciel[1] - br) + Math.abs(ciel[2] - E.neige) > .012 || ciel.length < 3) { ciel = [E.c, br, E.neige]; majCiel(HZ, ZN, E.c); }
+      scene.fog.color.copy(HZ); const base = monde.geo ? 62000 : 7500; scene.fog.far = Math.min(base, E.vue); scene.fog.near = E.vue >= base ? (monde.geo ? 900 : 500) : melange(8, 900, lisse(200, 2e4, E.vue)); matEauReelle.color.set('#2f7f86').lerp(G2, E.c * .55);
+      VC.set(dx, 0, dz).multiplyScalar(etat.vitesse); TMPV.set(W.x, -9.5, W.z); animer('pluie', E.pluie, TMPV, dt, VC); TMPV.set(W.x * .8, -1.5, W.z * .8); parts.neige.u.agite.value = .5; parts.neige.u.taille.value = innerHeight * rendu.getPixelRatio() * .045; animer('neige', E.neige, TMPV, dt, VC);
+      TMPV.set(W.x * .9, -.9, W.z * .9); parts.feuilles.u.agite.value = 1.2; parts.feuilles.u.taille.value = innerHeight * rendu.getPixelRatio() * .085; animer('feuilles', habit === 'automne' ? Math.min(1, .15 + E.vent / 9) : 0, TMPV, dt, VC);
+    },
+  };
+})();
+const TMPV = new THREE.Vector3();
 // Crépi : couleurs déjà lues sur les photos de rue, gardées d'une sortie à l'autre
 const crepis = (() => { let T = {}; try { T = JSON.parse(memoire.lire('crepis', '{}')); } catch { /* vide */ } return { lire: k => T[k], ecrire(k, v) { T[k] = v; memoire.ecrire('crepis', JSON.stringify(T)); } }; })();
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
@@ -893,7 +1044,7 @@ async function chargerRoutes(p) {   // axes et largeurs des routes, le long du p
   const C = 1500, vus = new Set(), routes = new Map(), taches = [];
   for (let i = 0; i < p.N; i += 6) for (const [a, b] of [[-30, -30], [30, 30], [-30, 30], [30, -30]]) vus.add(Math.floor((p.X[i] + a) / C) + ',' + Math.floor((p.Z[i] + b) / C));
   for (const q of vus) { const [i, j] = q.split(',').map(Number); taches.push(bdTopoBrut(p, 'troncon_de_route', 'nature,largeur_de_chaussee', i * C, j * C, (i + 1) * C, (j + 1) * C, 4000)
-    .then(L => { for (const f of L) if (!/escalier/i.test(f.properties.nature || '')) (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((l, k) => routes.set((f.id ?? JSON.stringify(l[0]) + JSON.stringify(l.at(-1))) + '/' + k, { ligne: l.map(q => p.versXZ(q[1], q[0])), largeur: +f.properties.largeur_de_chaussee || (/sentier|chemin/i.test(f.properties.nature || '') ? 3 : 4.5) })); }, () => {})); }
+    .then(L => { for (const f of L) if (!/escalier/i.test(f.properties.nature || '')) (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach((l, k) => routes.set((f.id ?? JSON.stringify(l[0]) + JSON.stringify(l.at(-1))) + '/' + k, { chemin: /sentier|chemin|piste|empierr/i.test(f.properties.nature || ''), ligne: l.map(q => p.versXZ(q[1], q[0])), largeur: +f.properties.largeur_de_chaussee || (/sentier|chemin/i.test(f.properties.nature || '') ? 3 : 4.5) })); }, () => {})); }
   await Promise.all(taches); return [...routes.values()];
 }
 const dansAnneau = (a, x, z) => { let d = false; for (let i = 0, j = a.length - 1; i < a.length; j = i++) if ((a[i][1] > z) !== (a[j][1] > z) && x < (a[j][0] - a[i][0]) * (z - a[i][1]) / (a[j][1] - a[i][1]) + a[i][0]) d = !d; return d; };
@@ -1081,7 +1232,7 @@ function construireMonde(p, geo) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeBoundingSphere();
-    let q = 0; for (let k = deb; k < fin; k++) q += p.demi[k]; const mesh = new THREE.Mesh(g, matRoutes[q / (fin - deb) > 2.45 ? 1 : 0]); mesh.receiveShadow = true; troncons.push(mesh); groupe.add(mesh);
+    let q = 0; for (let k = deb; k < fin; k++) q += p.vraie[k]; const mesh = new THREE.Mesh(g, matRoutes[q / (fin - deb) > 2.45 ? 1 : 0]); mesh.receiveShadow = true; troncons.push(mesh); groupe.add(mesh);
   }
 
   // Arbres et maisons d'une tuile
@@ -1127,14 +1278,14 @@ function construireMonde(p, geo) {
     for (const bat of b.bat) {
       if (!tout && performance.now() - pause > 7) { await attendre(12); pause = performance.now(); if (b.mort) return; }
       let A = bat.anneaux[0].slice(0, -1).filter((q, i, T) => { const n = T[(i + 1) % T.length]; return Math.hypot(q[0] - n[0], q[1] - n[1]) > .25; }); if (A.length < 3 || Math.abs(aireDe(A)) < 6) continue;
-      const route = bat.route, marge = p.cale > .6 ? -.45 : .3; if (A.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) continue;   // ne jamais boucher la route
+      const route = bat.route, marge = p.cale > .6 ? -.45 : .3; if (A.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) continue;   // ne jamais boucher la route
       const moy = k => A.reduce((s, q) => s + q[k], 0) / A.length; let cx = moy(0), cz = moy(1); const moy0 = [cx, cz]; const g = hasard(cx * 7, cz * 7), S0 = mntFin(cx, cz), sol = solFin(cx, cz), dy = S0 === S0 ? sol - S0 : 0;
       // 1. Le contour du cadastre peut être décalé de 1 à 3 m : on le glisse sur le toit vu par le laser
       const base = S0 === S0 ? S0 : 0, haut = (x, z) => { const v = surface(b, x, z); return v === v && v > base + 2 ? 1 : 0; };
       if (route < 110 && S0 === S0) {
         const [a0, a1, c0, c1] = cadre(A), pas = Math.max(.9, Math.sqrt((a1 - a0) * (c1 - c0) / 70)), T = []; for (let x = a0 - 1.8; x <= a1 + 1.8; x += pas) for (let z = c0 - 1.8; z <= c1 + 1.8; z += pas) { let d = 9; A.forEach((q, i) => { const n = A[(i + 1) % A.length], ex = n[0] - q[0], ez = n[1] - q[1], t = borne(((x - q[0]) * ex + (z - q[1]) * ez) / (ex * ex + ez * ez), 0, 1); d = Math.min(d, Math.hypot(q[0] + ex * t - x, q[1] + ez * t - z)); }); if (d > .35) { const D = dansAnneau(A, x, z); if (D ? d < 2.6 : d < 1.8) T.push([x, z, D ? 1 : -1]); } }
         let best = 0, sx = 0, sz = 0, zero = 0; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * .7, z = j * .7; let n = 0; for (const q of T) n += q[2] * haut(q[0] + x, q[1] + z); n = n / T.length - .012 * Math.hypot(x, z); if (!i && !j) zero = n; if (n > best) { best = n; sx = x; sz = z; } }
-        if (best > zero + .03) { const D = A.map(q => [q[0] + sx, q[1] + sz]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) { A = D; cx += sx; cz += sz; } }
+        if (best > zero + .03) { const D = A.map(q => [q[0] + sx, q[1] + sz]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) { A = D; cx += sx; cz += sz; } }
       }
       // 2. Repère du bâtiment, découpage en rectangles, forme du toit de chacun
       let co = 0, si = 0; A.forEach((q, i) => { const n = A[(i + 1) % A.length], dx = n[0] - q[0], dz = n[1] - q[1], l = Math.hypot(dx, dz), a = Math.atan2(dz, dx) * 4; co += l * Math.cos(a); si += l * Math.sin(a); });
@@ -1144,7 +1295,7 @@ function construireMonde(p, geo) {
         const bord = Math.min(.7, (B[1] - B[0]) * .15, (B[3] - B[2]) * .15); for (let u = B[0] + bord; u <= B[1] - bord; u += pas) for (let v = B[2] + bord; v <= B[3] - bord; v += pas) if (dansAnneau(P, u, v)) { const q = W(u + gu, v + gv, 0), y = surface(b, q[0], q[2]); if (y === y && y > base + 1.7 && y < base + 60) pts.push([u, v, y + dy]); }
         return { B, pas, pts }; };
       const P0 = decouper(A.map(loc)); if (route < 75 && S0 === S0) { const P = P0.reduce((a, q) => Math.abs(aireDe(q)) > Math.abs(aireDe(a)) ? q : a); let g0 = 0, g1 = 0; for (const e of [.7, .35]) { let bn = 1e9, bu = g0, bv = g1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const R = releve(P, g0 + i * e, g1 + j * e, 90), t = R.pts.length > 12 ? ajusterToit(P, R.pts) : null; if (!t || t.nom === 'plat') continue; const n = t.note + .01 * (Math.abs(i) + Math.abs(j)); if (n < bn) { bn = n; bu = g0 + i * e; bv = g1 + j * e; } } g0 = bu; g1 = bv; }
-        const ex = g0 * ux - g1 * uz, ez = g0 * uz + g1 * ux, D = A.map(q => [q[0] + ex, q[1] + ez]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) { A = D; cx += ex; cz += ez; } }
+        const ex = g0 * ux - g1 * uz, ez = g0 * uz + g1 * ux, D = A.map(q => [q[0] + ex, q[1] + ez]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) { A = D; cx += ex; cz += ez; } }
       await souffler(); const P1 = []; for (const P of P0) { if (route > 90 || S0 !== S0 || P.length < 3) { P1.push(P); continue; } const R = releve(P, 0, 0); P1.push(...(R.pts.length > 40 ? separer(P, R.pts) : [P])); await souffler(); } if (b.mort) return;
       let parts = P1.map(P => {
         if (aireDe(P) < 0) P = [...P].reverse(); const { B, pas, pts } = releve(P, 0, 0);
@@ -1345,7 +1496,7 @@ function construireMonde(p, geo) {
           if (q) { const v = s.map(c => c / q * 1.6), l = v[0] * .3 + v[1] * .59 + v[2] * .11, m = f.moyenne, lm = m[0] * .3 + m[1] * .59 + m[2] * .11, g = borne(l / lm, .62, 1.35), vert = v[1] > v[2] * 1.05 ? .6 : 0; o[8] = [0, 1, 2].map(e => g * melange(1, borne(v[e] / Math.max(l, .004) / (m[e] / lm), .7, 1.4), vert)); }
         }
         const c = o[8]; TEINTE.setRGB(c ? c[0] * o[7] : o[7], c ? c[1] * o[7] : o[7], c ? c[2] * o[7] : o[7]);
-        const i = n[o[5]][k]++;
+        meteo.teinte(o[5], (o[6] * 7.31) % 1, TEINTE); const i = n[o[5]][k]++;
         if (pres) { M.compose(P.set(o[0], o[1], o[2]), Q.setFromAxisAngle(HAUT, o[6]), S.set(o[3], o[4], o[3])); f.pres.setMatrixAt(i, M); f.pres.setColorAt(i, TEINTE); }
         else { M.makeScale(o[6] > 3.14 ? -o[3] : o[3], o[4], o[3]).setPosition(o[0], o[1], o[2]); f.loin.setMatrixAt(i, M); f.loin.setColorAt(i, TEINTE); }
       }
@@ -1382,6 +1533,7 @@ function construireMonde(p, geo) {
   const verdure = (px, pz, dx, dz, tout) => {   // appelé à chaque image, ne travaille que si on a bougé
     if (!geo || !centre) return; const a = Math.atan2(dz, dx), tourne = (b, l) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) > l;
     if (tout || aRefaire || Math.hypot(px - vueX, pz - vueZ) > 14 || tourne(vueA, .2)) { vueX = px; vueZ = pz; vueA = a; aRefaire = false; instancesReelles(px, pz, dx, dz); if (!tout) return; }
+    if (!HERBE_3D) return;
     if (tout || encore || Math.hypot(px - hx, pz - hz) > 3.5 || tourne(ha, .15)) { hx = px; hz = pz; ha = a; encore = herbe3d(px, pz, dx, dz); if (tout) for (let k = 0; k < 20 && encore; k++) encore = herbe3d(px, pz, dx, dz); }
   };
   const instances = () => {
@@ -1437,7 +1589,7 @@ function construireMonde(p, geo) {
   scene.fog.near = geo ? 900 : 500; scene.fog.far = geo ? 62000 : 7500; camera.far = geo ? 90000 : 24000; camera.updateProjectionMatrix();
   scene.add(groupe);
   for (const k in foule) foule[k].visible = !geo; for (const k in foret) foret[k].pres.count = foret[k].loin.count = 0; herbes.count = 0;
-  return { suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, tuiles, pave, detruire() { for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
+  return { repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, tuiles, pave, detruire() { for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
 }
 
 /* =====================================================================
@@ -1570,7 +1722,7 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v10';
+const VERSION = 'v12';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -1984,6 +2136,7 @@ const photos = (() => {
     },
   };
 })();
+meteo.etiquettes();
 const nomVue = () => {
   let t = 'Vue : 3D (choisie)';
   if (photos.active) {
@@ -2241,7 +2394,7 @@ addEventListener('resize', redimensionner);
 function calculerVitesse(watts, pente, dt) {   // physique du vélo : pente, roulement, air
   const m = POIDS_CYCLISTE + POIDS_VELO, a = Math.atan(borne(pente, -.16, .16)); let v = etat.vitesse;
   if (watts < 5 && v < .3) return 0;
-  const force = watts * .97 / Math.max(v, 1.5) - m * 9.81 * (Math.sin(a) + .0045 * Math.cos(a)) - .5 * 1.16 * .33 * v * v;
+  const force = watts * .97 / Math.max(v, 1.5) - m * 9.81 * (Math.sin(a) + .0045 * Math.cos(a)) - .5 * 1.16 * .33 * (v + meteo.face) * Math.abs(v + meteo.face);
   return borne(v + force / m * dt, 0, 20);
 }
 const pA = V(0, 0, 0), pB = V(0, 0, 0), pC = V(0, 0, 0), pD = V(0, 0, 0), cote = V(0, 0, 0);
@@ -2278,6 +2431,7 @@ photos.avancer(etat.metres - 6.2, dt);
   parcours.point(s + 7, pC); camera.lookAt(pC.x + cote.x * 1.1, pC.y + hautCam - 1.35, pC.z + cote.z * 1.1);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
+  meteo.avancer(dt, dx / l, dz / l);
   const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   const ombres = !enPhoto && qualite.niveau < 2;
@@ -2297,8 +2451,8 @@ photos.avancer(etat.metres - 6.2, dt);
   }
 
   if (t - tHud > 200) {
-    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
-    simulerPente(pente); nomVue(); majSeance(); dessinerPosition(pA, pente);
+    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
+    simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente);
     $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif';
@@ -2315,7 +2469,7 @@ photos.avancer(etat.metres - 6.2, dt);
    ===================================================================== */
 changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
