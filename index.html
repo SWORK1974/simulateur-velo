@@ -760,9 +760,72 @@ diffuseColor.rgb *= .5 + brin;`);
 // Maisons : crépi et tuiles
 const texCrepi = toile(256, 256, x => { x.fillStyle = '#e9e6e0'; x.fillRect(0, 0, 256, 256); const h = suiteHasard(61); for (let i = 0; i < 14000; i++) { const v = 205 + h() * 50 | 0; x.fillStyle = `rgba(${v},${v},${v},.5)`; x.fillRect(h() * 256, h() * 256, 2, 2); } for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(150,140,120,${.01 + h() * .02})`; x.fillRect(h() * 256, 0, 6 + h() * 30, 256); } });
 const texTuiles = toile(256, 256, x => { const h = suiteHasard(62); x.fillStyle = '#8d8d8d'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 16; j++) for (let i = 0; i < 17; i++) { const v = 165 + h() * 85 | 0, a = i * 16 - (j % 2) * 8, b = j * 16; x.fillStyle = `rgb(${v},${v},${v})`; x.beginPath(); x.moveTo(a, b); x.lineTo(a + 15, b); x.lineTo(a + 15, b + 10); x.quadraticCurveTo(a + 7.5, b + 18, a, b + 10); x.fill(); } });
-for (const t of [texCrepi, texTuiles]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
-const matBati = [new THREE.MeshLambertMaterial({ map: texCrepi, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texTuiles, vertexColors: true, side: THREE.DoubleSide })];
+const texPierre = toile(256, 256, x => { const h = suiteHasard(63); x.fillStyle = '#b9b2a4'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 14; j++) for (let i = -1; i < 9; ) { const l = .6 + h() * .9, v = 165 + h() * 75 | 0; x.fillStyle = `rgb(${v},${v * .97 | 0},${v * .9 | 0})`; x.beginPath(); x.roundRect(i * 30 + 1.5, j * 18.3 + 1.5, l * 30 - 3, 15.5, 5); x.fill(); i += l; } });
+for (const t of [texCrepi, texTuiles, texPierre]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
+const matBati = [new THREE.MeshLambertMaterial({ map: texCrepi, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texTuiles, vertexColors: true, side: THREE.DoubleSide }), new THREE.MeshLambertMaterial({ map: texPierre, vertexColors: true, side: THREE.DoubleSide })];
+// Forme réelle d'un toit : on cherche le modèle (plat, 1 pan, 2 pans, croupes) qui colle le mieux aux points laser.
+// Un toit = le minimum de quelques plans y = a·u + b·v + c, dans le repère du bâtiment.
+const couper = (P, a, b, c) => {   // garde la partie où a·u + b·v + c >= 0
+  const R = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], x = a * p[0] + b * p[1] + c, y = a * q[0] + b * q[1] + c; if (x >= 0) R.push(p); if ((x > 0 && y < 0) || (x < 0 && y > 0)) { const t = x / (x - y); R.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } } return R;
+};
+const aireDe = P => { let s = 0; P.forEach((a, i) => { const b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; }); return s / 2; };
+const cadre = P => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [u, v] of P) { a = Math.min(a, u); b = Math.max(b, u); c = Math.min(c, v); d = Math.max(d, v); } return [a, b, c, d]; };
+function decouper(P, prof = 0) {   // bâtiment en L, en T... : on le découpe en rectangles
+  const A = Math.abs(aireDe(P)), [a, b, c, d] = cadre(P); if (prof > 3 || A < 18 || A > .86 * (b - a) * (d - c)) return [P];
+  let mieux = null, note = A / ((b - a) * (d - c)) + .06; const s = Math.sign(aireDe(P));
+  P.forEach((q, i) => {
+    const p = P[(i - 1 + P.length) % P.length], n = P[(i + 1) % P.length]; if (((q[0] - p[0]) * (n[1] - q[1]) - (q[1] - p[1]) * (n[0] - q[0])) * s > -.4) return;   // seulement les angles rentrants
+    for (const [e, f, g] of [[1, 0, -q[0]], [0, 1, -q[1]]]) {
+      const L = [couper(P, e, f, g), couper(P, -e, -f, -g)]; if (L.some(k => k.length < 3)) continue; let t = 0;
+      for (const k of L) { const B = cadre(k), w = Math.abs(aireDe(k)); if (w < 5) return; t += w * w / Math.max(1, (B[1] - B[0]) * (B[3] - B[2])); }
+      t /= A; if (t > note) { note = t; mieux = L; }
+    }
+  });
+  return mieux ? mieux.flatMap(k => decouper(k, prof + 1)) : [P];
+}
+function ajusterToit(P, pts) {   // pts : [u, v, y] mesurés au laser
+  const [u0, u1, v0, v1] = cadre(P), lu = u1 - u0, lv = v1 - v0, M = [['plat', []], ['pan', null]];
+  const gu = (m, k = 1) => [[0, 1 / (m * lv), -v0 / (m * lv)], [0, -1 / ((1 - m) * lv), v1 / ((1 - m) * lv)]], gv = m => [[1 / (m * lu), 0, -u0 / (m * lu)], [-1 / ((1 - m) * lu), 0, u1 / ((1 - m) * lu)]];
+  for (const m of [.5, .45, .55, .38, .62, .28, .72]) M.push(['2 pans', gu(m)], ['2 pans', gv(m)]);
+  const hu = [[2 / lv, 0, -2 * u0 / lv], [-2 / lv, 0, 2 * u1 / lv]], hv = [[0, 2 / lu, -2 * v0 / lu], [0, -2 / lu, 2 * v1 / lu]];
+  if (lu >= lv * .9) M.push(['4 pans', [...gu(.5), ...hu]], ['croupe', [...gu(.5), hu[0]]], ['croupe', [...gu(.5), hu[1]]]);
+  if (lv >= lu * .9) M.push(['4 pans', [...gv(.5), ...hv]], ['croupe', [...gv(.5), hv[0]]], ['croupe', [...gv(.5), hv[1]]]);
+  const f = (B, u, v) => { let m = 1e9; for (const b of B) m = Math.min(m, b[0] * u + b[1] * v + b[2]); return m; };
+  const mediane = T => { const S = Float64Array.from(T).sort(); return S[S.length >> 1]; };
+  let best = null;
+  for (const [nom, B] of M) {
+    let sel = pts, plans = null, err = 1e9;
+    for (let it = 0; it < 5; it++) {
+      if (nom === 'plat') { const c = mediane(sel.map(q => q[2])); plans = [[0, 0, c]]; }
+      else if (nom === 'pan') {   // plan quelconque, moindres carrés
+        let n = 0, su = 0, sv = 0, sy = 0; for (const q of sel) { n++; su += q[0]; sv += q[1]; sy += q[2]; } su /= n; sv /= n; sy /= n; let a = 0, b = 0, c = 0, d = 0, e = 0; for (const q of sel) { const x = q[0] - su, z = q[1] - sv, y = q[2] - sy; a += x * x; b += x * z; c += z * z; d += x * y; e += z * y; }
+        const D = a * c - b * b; if (Math.abs(D) < 1e-6) break; const p = (d * c - e * b) / D, q = (e * a - d * b) / D; if (Math.hypot(p, q) > 1.2) break; plans = [[p, q, sy - p * su - q * sv]];
+      } else {
+        let n = 0, sx = 0, sy = 0, xx = 0, xy = 0; for (const q of sel) { const x = f(B, q[0], q[1]); n++; sx += x; sy += q[2]; xx += x * x; xy += x * q[2]; } const D = n * xx - sx * sx; if (Math.abs(D) < 1e-6) break;
+        const h = (n * xy - sx * sy) / D, e = (sy - h * sx) / n; if (h < .3) break; plans = B.map(b => [b[0] * h, b[1] * h, b[2] * h + e]); if (Math.hypot(plans[0][0], plans[0][1]) > 1.7) { plans = null; break; }
+      }
+      const R = pts.map(q => Math.abs(q[2] - f(plans, q[0], q[1]))); err = mediane(R); const lim = Math.max(.35, err * 2.5), S = pts.filter((_, i) => R[i] < lim); if (S.length < Math.max(6, pts.length * .4)) break; sel = S;
+      let t = 0; for (const x of R) t += Math.min(x, .8); err = .3 * err + .7 * t / R.length;   // les branches au-dessus du toit comptent peu
+    }
+    if (!plans || err > 1e8) continue; const note = err + { plat: 0, pan: .02, '2 pans': .03, croupe: .045, '4 pans': .045 }[nom] + (B && nom === '2 pans' && Math.abs(B[0][0] * lu + B[0][1] * lv) !== 2 ? .02 : 0);
+    if (!best || note < best.note) best = { nom, plans, note, err };
+  }
+  return best;
+}
+// Un seul contour mais deux toits (hauteurs ou formes différentes) : on coupe là où le laser montre la rupture
+function separer(P, tous, prof = 0) {
+  const pts = tous.length > 110 ? tous.filter((_, i) => i % Math.ceil(tous.length / 110) === 0) : tous;
+  const t = ajusterToit(P, pts); if (!t || prof > 2 || t.err < .2 || pts.length < 40) return [P];
+  const [a, b, c, d] = cadre(P); let mieux = null, note = t.note * .72 - .03;
+  for (const [e, f, x0, x1] of [[1, 0, a, b], [0, 1, c, d]]) { if (x1 - x0 < 7) continue; const n = Math.min(12, Math.floor((x1 - x0) / 1.1)); for (let k = 1; k < n; k++) {
+    const g = x0 + (x1 - x0) * k / n; if (g - x0 < 3 || x1 - g < 3) continue; const L = [couper(P, e, f, -g), couper(P, -e, -f, g)]; if (L.some(q => q.length < 3)) continue; const S = [pts.filter(q => q[0] * e + q[1] * f >= g), pts.filter(q => q[0] * e + q[1] * f < g)]; if (S.some(q => q.length < 12)) continue;
+    const T = L.map((q, i) => ajusterToit(q, S[i])); if (T.some(q => !q)) continue; const m = (T[0].note * S[0].length + T[1].note * S[1].length) / pts.length; if (m < note) { note = m; mieux = L.map((q, i) => [q, S[i]]); }
+  } }
+  return mieux ? mieux.flatMap(([q, S]) => separer(q, S, prof + 1)) : [P];
+}
 let parcours = null, monde = null;
+// Crépi : couleurs déjà lues sur les photos de rue, gardées d'une sortie à l'autre
+const crepis = (() => { let T = {}; try { T = JSON.parse(memoire.lire('crepis', '{}')); } catch { /* vide */ } return { lire: k => T[k], ecrire(k, v) { T[k] = v; memoire.ecrire('crepis', JSON.stringify(T)); } }; })();
 const LIN = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v < .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
 const qualite = { niveau: 0, lents: 0 };   // 0 = tout, 1 = image moins fine, 2 = sans ombres et moins d'herbe
 
@@ -817,11 +880,11 @@ function bdTopo(...q) {
     .map(poly => ({ ...f.properties, anneaux: poly.map(a => a.map(q => p.versXZ(q[1], q[0]))) }))));
 }
 // LiDAR HD de l'IGN : MNT = sol nu, MNH = hauteur des arbres et des toits
-function lidar(p, couche, x0, z0, cote, n) {
+function lidar(p, couche, x0, z0, cote, n, cote2 = cote, n2 = n) {
   const T17 = 2 ** 17, tour = 40075016.686, mX = x => (x / p.ech + p.X17 / T17 - .5) * tour, mY = z => (.5 - z / p.ech - p.Y17 / T17) * tour;
-  const url = `https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_${couche}_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&CRS=EPSG:3857&FORMAT=${encodeURIComponent('image/x-bil;bits=32')}&WIDTH=${n}&HEIGHT=${n}&BBOX=${[mX(x0), mY(z0 + cote), mX(x0 + cote), mY(z0)].map(v => v.toFixed(3)).join(',')}`;
+  const url = `https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_${couche}_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&CRS=EPSG:3857&FORMAT=${encodeURIComponent('image/x-bil;bits=32')}&WIDTH=${n}&HEIGHT=${n2}&BBOX=${[mX(x0), mY(z0 + cote2), mX(x0 + cote), mY(z0)].map(v => v.toFixed(3)).join(',')}`;
   return telecharger(url, r => r.arrayBuffer(), true).then(b => {
-    if (b.byteLength !== n * n * 4) throw new Error('LiDAR illisible'); const A = new Float32Array(b); let bons = 0;
+    if (b.byteLength !== n * n2 * 4) throw new Error('LiDAR illisible'); const A = new Float32Array(b); let bons = 0;
     for (let i = 0; i < A.length; i++) if (A[i] > -60 && A[i] < 5000) bons++; else A[i] = NaN;
     if (bons < A.length * .5) throw new Error('pas de LiDAR ici'); return A;
   });
@@ -1046,57 +1109,136 @@ function construireMonde(p, geo) {
   const PAS_M = 3, nM = Math.ceil(BLOC / PAS_M);
   const essence = n => /conif/i.test(n) ? 1 : /feuillus/i.test(n) ? 2 : /mixte|ouverte/i.test(n) ? 3 : /haie|bois/i.test(n) ? 4 : /verger|peupl/i.test(n) ? 5 : 0;
   const murs = ['#d9ccb0', '#e6dcc6', '#cdbb9c', '#ddd3c4', '#c9c2b4'].map(c => new THREE.Color(c)), toits = ['#8d5442', '#7a4a3c', '#9a6350', '#6e5148'].map(c => new THREE.Color(c)), vitre = new THREE.Color('#46525a'), gris = new THREE.Color('#8b8d8e');
-  const volets = ['#7b5a3e', '#5f7f86', '#6f7f5a', '#8f4a3a', '#d8d4c8', '#4f5d6e'].map(c => new THREE.Color(c)), blanc = new THREE.Color('#eeeae0'), porte = new THREE.Color('#5d4632');
+  const volets = ['#7b5a3e', '#5f7f86', '#6f7f5a', '#8f4a3a', '#d8d4c8', '#4f5d6e'].map(c => new THREE.Color(c)), blanc = new THREE.Color('#eeeae0'), rive = new THREE.Color('#7a6047'), porte = new THREE.Color('#5d4632');
   const photoEn = (x, z) => {   // couleur de la photo aérienne en un point (valeurs linéaires), ou null
     const t = tuiles.get(Math.floor(x / TUILE) + ',' + Math.floor(z / TUILE)); if (!t?.pix) return null;
     const i = borne(Math.floor((x / TUILE - t.i) * 256), 0, 255), j = borne(Math.floor((z / TUILE - t.j) * 256), 0, 255), k = (j * 256 + i) * 4, L = v => LIN[v]; return [L(t.pix[k]), L(t.pix[k + 1]), L(t.pix[k + 2])];
   };
-  const batir = liste => {
-    const M = [0, 1].map(() => ({ pos: [], col: [], uv: [] })), tri = (a, b, c, k, w = 0, u = [[0, 0], [0, 0], [0, 0]]) => { const m = M[w]; [a, b, c].forEach((v, i) => { m.pos.push(v[0], v[1], v[2]); m.col.push(k.r, k.g, k.b); m.uv.push(u[i][0], u[i][1]); }); };
+  // Altitude de la surface (toit, arbre ou sol) mesurée au laser, dans le repère de la 3D
+  const surface = (b, x, z) => {
+    for (const L of b.laser) if (x >= L.a && x < L.a + L.l && z >= L.c && z < L.c + L.h) { const v = L.T[Math.min(L.m - 1, Math.floor((z - L.c) / L.h * L.m)) * L.n + Math.min(L.n - 1, Math.floor((x - L.a) / L.l * L.n))]; if (v === v) return v; }
+    const q = paveEn(x, z); return q?.mnh ? mntFin(x, z) + hauteurVeg(x, z) : NaN;
+  };
+  const batir = async (b, tout) => {
+    const M = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] })), fiches = []; if (!tout) await attendre(0); let pause = performance.now();
+    const souffler = async () => { if (!tout && performance.now() - pause > 6) { await attendre(12); pause = performance.now(); } };
+    const tri = (a, b, c, k, w = 0, u = [[0, 0], [0, 0], [0, 0]]) => { const m = M[w]; [a, b, c].forEach((v, i) => { m.pos.push(v[0], v[1], v[2]); m.col.push(k.r, k.g, k.b); m.uv.push(u[i][0], u[i][1]); }); };
     const quad = (a, b, c, d, k, w = 0, l = 0, h = 0) => { tri(a, b, c, k, w, [[0, 0], [l, 0], [l, h]]); tri(a, c, d, k, w, [[0, 0], [l, h], [0, h]]); };
-    for (const bat of liste) {
-      const A = bat.anneaux[0].slice(0, -1); if (A.length < 3) continue;
-      const cx = A.reduce((s, q) => s + q[0], 0) / A.length, cz = A.reduce((s, q) => s + q[1], 0) / A.length, route = p.proche(cx, cz).d;
-      if (route < 3.5 || A.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + .3; })) continue;   // ne jamais boucher la route
-      const g = hasard(cx * 7, cz * 7), sol = solFin(cx, cz), bas = Math.min(...A.map(q => solFin(q[0], q[1]))) - .6, h = borne(bat.hauteur || 5, 2.4, 40), haut = sol + h, mur = murs[g * 5 | 0], volet = volets[g * 977 % 6 | 0];
-      // Couleur réelle du toit, lue sur la photo aérienne ; faîtage mesuré au laser
-      const c = [0, 0, 0]; let n = 0, faite = 0; for (let k = 0; k < 9; k++) { const a = A[k % A.length], t = .25 + .5 * (k % 3) / 2, x = melange(cx, a[0], t), z = melange(cz, a[1], t), q = photoEn(x, z); if (q) { q.forEach((v, i) => c[i] += v); n++; } faite = Math.max(faite, hauteurVeg(x, z)); }
-      const toit = n ? new THREE.Color(...c.map(v => borne(v / n * 1.55, .03, .8))) : toits[g * 91 % 4 | 0];
-      let grand = 0, ux = 1, uz = 0, s0 = 0;
-      A.forEach((a, i) => { const b = A[(i + 1) % A.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || .01; s0 += a[0] * b[1] - b[0] * a[1]; if (l > grand) { grand = l; ux = dx / l; uz = dz / l; } });
-      const dehors = s0 > 0 ? 1 : -1;
-      A.forEach((a, i) => {
-        const b = A[(i + 1) % A.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || .01;
-        quad([a[0], bas, a[1]], [b[0], bas, b[1]], [b[0], haut, b[1]], [a[0], haut, a[1]], mur, 0, l / 4, (haut - bas) / 4);
-        if (route < 59 && l > 2.6 && h > 2.6) {   // fenêtres, volets et porte, seulement près de la route
-          const n = Math.max(1, Math.floor(l / 3.2)), f = Math.min(4, Math.max(1, Math.floor(h / 2.7)));
-          const plaque = (c, y, dl, dh, s, k) => { const q = t => [a[0] + dx / l * (c + t) + dz / l * s * dehors, a[1] + dz / l * (c + t) - dx / l * s * dehors], u = q(-dl), v = q(dl); quad([u[0], y, u[1]], [v[0], y, v[1]], [v[0], y + dh, v[1]], [u[0], y + dh, u[1]], k); };
-          for (let e = 0; e < f; e++) for (let w = 0; w < n; w++) {
-            const c = (w + .5) / n * l, y = sol + .95 + e * 2.7, alea = hasard(cx + w * 13 + i * 5, cz + e * 7); if (alea < .12) continue;
-            if (!e && l === grand && w === (g * 31 % n | 0)) { plaque(c, sol, .52, 2.1, .04, porte); continue; }
-            plaque(c, y - .06, .56, 1.42, .03, blanc); plaque(c, y, .47, 1.3, .05, vitre);
-            if (alea > .3 && l / n > 2.4) { plaque(c - .8, y - .03, .23, 1.36, .07, volet); plaque(c + .8, y - .03, .23, 1.36, .07, volet); }
-          }
-        }
+    for (const bat of b.bat) {
+      if (!tout && performance.now() - pause > 7) { await attendre(12); pause = performance.now(); if (b.mort) return; }
+      let A = bat.anneaux[0].slice(0, -1).filter((q, i, T) => { const n = T[(i + 1) % T.length]; return Math.hypot(q[0] - n[0], q[1] - n[1]) > .25; }); if (A.length < 3 || Math.abs(aireDe(A)) < 6) continue;
+      const route = bat.route, marge = p.cale > .6 ? -.45 : .3; if (A.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) continue;   // ne jamais boucher la route
+      const moy = k => A.reduce((s, q) => s + q[k], 0) / A.length; let cx = moy(0), cz = moy(1); const moy0 = [cx, cz]; const g = hasard(cx * 7, cz * 7), S0 = mntFin(cx, cz), sol = solFin(cx, cz), dy = S0 === S0 ? sol - S0 : 0;
+      // 1. Le contour du cadastre peut être décalé de 1 à 3 m : on le glisse sur le toit vu par le laser
+      const base = S0 === S0 ? S0 : 0, haut = (x, z) => { const v = surface(b, x, z); return v === v && v > base + 2 ? 1 : 0; };
+      if (route < 110 && S0 === S0) {
+        const [a0, a1, c0, c1] = cadre(A), pas = Math.max(.9, Math.sqrt((a1 - a0) * (c1 - c0) / 70)), T = []; for (let x = a0 - 1.8; x <= a1 + 1.8; x += pas) for (let z = c0 - 1.8; z <= c1 + 1.8; z += pas) { let d = 9; A.forEach((q, i) => { const n = A[(i + 1) % A.length], ex = n[0] - q[0], ez = n[1] - q[1], t = borne(((x - q[0]) * ex + (z - q[1]) * ez) / (ex * ex + ez * ez), 0, 1); d = Math.min(d, Math.hypot(q[0] + ex * t - x, q[1] + ez * t - z)); }); if (d > .35) { const D = dansAnneau(A, x, z); if (D ? d < 2.6 : d < 1.8) T.push([x, z, D ? 1 : -1]); } }
+        let best = 0, sx = 0, sz = 0, zero = 0; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * .7, z = j * .7; let n = 0; for (const q of T) n += q[2] * haut(q[0] + x, q[1] + z); n = n / T.length - .012 * Math.hypot(x, z); if (!i && !j) zero = n; if (n > best) { best = n; sx = x; sz = z; } }
+        if (best > zero + .03) { const D = A.map(q => [q[0] + sx, q[1] + sz]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) { A = D; cx += sx; cz += sz; } }
+      }
+      // 2. Repère du bâtiment, découpage en rectangles, forme du toit de chacun
+      let co = 0, si = 0; A.forEach((q, i) => { const n = A[(i + 1) % A.length], dx = n[0] - q[0], dz = n[1] - q[1], l = Math.hypot(dx, dz), a = Math.atan2(dz, dx) * 4; co += l * Math.cos(a); si += l * Math.sin(a); });
+      const an = Math.atan2(si, co) / 4, ux = Math.cos(an), uz = Math.sin(an), loc = ([x, z]) => [(x - cx) * ux + (z - cz) * uz, -(x - cx) * uz + (z - cz) * ux], W = (u, v, y) => [cx + u * ux - v * uz, y, cz + u * uz + v * ux];
+      const usage = bat.usage_1 || '', h0 = borne(bat.hauteur || 4.5, 2.3, 45), monument = /glise|chapelle|ch.teau|tour|donjon/i.test(bat.nature || ''), codeM = bat.materiaux_des_murs || '', codeT = bat.materiaux_de_la_toiture || '';
+      const releve = (P, gu, gv, max = 260) => { const B = cadre(P), pas = Math.max(route < 60 ? .65 : 1.1, Math.sqrt((B[1] - B[0]) * (B[3] - B[2]) / max)), pts = [];
+        const bord = Math.min(.7, (B[1] - B[0]) * .15, (B[3] - B[2]) * .15); for (let u = B[0] + bord; u <= B[1] - bord; u += pas) for (let v = B[2] + bord; v <= B[3] - bord; v += pas) if (dansAnneau(P, u, v)) { const q = W(u + gu, v + gv, 0), y = surface(b, q[0], q[2]); if (y === y && y > base + 1.7 && y < base + 60) pts.push([u, v, y + dy]); }
+        return { B, pas, pts }; };
+      const P0 = decouper(A.map(loc)); if (route < 75 && S0 === S0) { const P = P0.reduce((a, q) => Math.abs(aireDe(q)) > Math.abs(aireDe(a)) ? q : a); let g0 = 0, g1 = 0; for (const e of [.7, .35]) { let bn = 1e9, bu = g0, bv = g1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const R = releve(P, g0 + i * e, g1 + j * e, 90), t = R.pts.length > 12 ? ajusterToit(P, R.pts) : null; if (!t || t.nom === 'plat') continue; const n = t.note + .01 * (Math.abs(i) + Math.abs(j)); if (n < bn) { bn = n; bu = g0 + i * e; bv = g1 + j * e; } } g0 = bu; g1 = bv; }
+        const ex = g0 * ux - g1 * uz, ez = g0 * uz + g1 * ux, D = A.map(q => [q[0] + ex, q[1] + ez]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + marge; })) { A = D; cx += ex; cz += ez; } }
+      await souffler(); const P1 = []; for (const P of P0) { if (route > 90 || S0 !== S0 || P.length < 3) { P1.push(P); continue; } const R = releve(P, 0, 0); P1.push(...(R.pts.length > 40 ? separer(P, R.pts) : [P])); await souffler(); } if (b.mort) return;
+      let parts = P1.map(P => {
+        if (aireDe(P) < 0) P = [...P].reverse(); const { B, pas, pts } = releve(P, 0, 0);
+        const t = pts.length >= 7 && pts.length > .35 * (B[1] - B[0]) * (B[3] - B[2]) / pas / pas * .6 ? ajusterToit(P, pts) : null;
+        return { P, B, t: t && t.err < 2.5 ? t : { nom: 'défaut', plans: Math.min(B[1] - B[0], B[3] - B[2]) > 14 || /2|3|4/.test(codeT[0]) ? [[0, 0, sol + h0]] : (B[1] - B[0] >= B[3] - B[2] ? [[0, .55, sol + h0 - B[2] * .55], [0, -.55, sol + h0 + B[3] * .55]] : [[.55, 0, sol + h0 - B[0] * .55], [-.55, 0, sol + h0 + B[1] * .55]]), err: 0 }, pts };
       });
-      let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; const aire = Math.abs(s0) / 2;
-      for (const a of A) { const u = (a[0] - cx) * ux + (a[1] - cz) * uz, v = -(a[0] - cx) * uz + (a[1] - cz) * ux; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-      const long = u1 - u0, larg = v1 - v0;
-      if (aire > .62 * long * larg && aire < 900 && larg < 24) {
-        const d = .5, P = (u, v, y) => [cx + u * ux - v * uz, y, cz + u * uz + v * ux], m = (v0 + v1) / 2, pente = faite > h + .3 ? borne((faite - h) / (larg / 2), .22, 1.15) : .7, f = haut + larg / 2 * pente, e = haut - d * pente, k = Math.hypot(larg / 2 + d, f - e) / 3.2, w = (long + 2 * d) / 3.2;
-        quad(P(u0 - d, v0 - d, e), P(u1 + d, v0 - d, e), P(u1 + d, m, f), P(u0 - d, m, f), toit, 1, w, k); quad(P(u0 - d, v1 + d, e), P(u1 + d, v1 + d, e), P(u1 + d, m, f), P(u0 - d, m, f), toit, 1, w, k);
-        for (const [a, y] of [[v0 - d, e], [v1 + d, e]]) quad(P(u0 - d, a, y - .16), P(u1 + d, a, y - .16), P(u1 + d, a, y + .02), P(u0 - d, a, y + .02), blanc);   // gouttières
-        tri(P(u0, v0, haut), P(u0, v1, haut), P(u0, m, f - .06), mur, 0, [[0, 0], [larg / 4, 0], [larg / 8, 1]]); tri(P(u1, v0, haut), P(u1, v1, haut), P(u1, m, f - .06), mur, 0, [[0, 0], [larg / 4, 0], [larg / 8, 1]]);
-        if (route < 59 && aire > 60) { const c0 = u0 + long * (.2 + .6 * g), t = .32; for (const [a, b, c, d2] of [[-t, -t, t, -t], [t, -t, t, t], [t, t, -t, t], [-t, t, -t, -t]]) quad(P(c0 + a, m + b, f - .7), P(c0 + c, m + d2, f - .7), P(c0 + c, m + d2, f + .9), P(c0 + a, m + b, f + .9), mur, 0, .2, .5); quad(P(c0 - t, m - t, f + .9), P(c0 + t, m - t, f + .9), P(c0 + t, m + t, f + .9), P(c0 - t, m + t, f + .9), gris); }
-      } else { const V2 = A.map(q => new THREE.Vector2(q[0], q[1])); for (const t of THREE.ShapeUtils.triangulateShape(V2, [])) tri(...t.map(i => [A[i][0], haut, A[i][1]]), n ? toit : gris); }
+      const mesure = parts.some(q => q.t.nom !== 'défaut');
+      // 3. Couleurs : toit lu sur la photo aérienne, mur selon le matériau puis la photo de rue
+      const c = []; for (let k = 0; k < 16; k++) { const a = A[k % A.length], t = .2 + .6 * (k * .37 % 1), q = photoEn(melange(cx, a[0], t), melange(cz, a[1], t)); if (q) c.push(q); }
+      let toit = toits[g * 91 % 4 | 0]; if (c.length > 3) { c.sort((a, b) => a[1] - b[1]); const q = c.slice(c.length >> 1).reduce((s, v) => s.map((x, i) => x + v[i]), [0, 0, 0]).map(v => v / (c.length - (c.length >> 1))), l = q[0] * .3 + q[1] * .59 + q[2] * .11; toit = new THREE.Color(...q.map(v => borne((l + (v - l) * 1.3) * 1.6, .03, .85))); } else if (codeT[0] === '2') toit = new THREE.Color('#4d5258');
+      const texT = codeT[0] === '3' || codeT[0] === '4' ? 0 : 1, pierre = /[12]/.test(codeM), bois = !pierre && codeM.includes('6'), leger = bat.construction_legere || /annexe/i.test(usage), connu = crepis.lire(bat.cleabs);
+      const texM = pierre ? 2 : 0, mur = pierre ? new THREE.Color('#c9bda4') : bois ? new THREE.Color('#8a6748') : connu ? new THREE.Color(...connu) : codeM[0] === '4' ? new THREE.Color('#a8674c') : murs[g * 5 | 0].clone(), volet = volets[g * 977 % 6 | 0], debuts = M.map(m => m.pos.length / 3);
+      const y = (t, u, v) => { let m = 1e9; for (const q of t.plans) m = Math.min(m, q[0] * u + q[1] * v + q[2]); return m; }, bas = Math.min(...A.map(q => solFin(q[0], q[1]))) - .6;
+      const brut = mesure && route < 110 && (monument || parts.some(q => q.t.err > .85 && q.pts.length > 40));
+      if (brut) {   // clocher, toit compliqué : on garde directement la surface laser
+        const L = A.map(loc), B = cadre(L), e = Math.max(.8, Math.sqrt((B[1] - B[0]) * (B[3] - B[2]) / 2500)), H = (u, v) => { const q = W(u, v, 0), h = surface(b, q[0], q[2]); return Math.max(h === h ? h + dy : sol + h0, sol + 2); };
+        for (let u = B[0]; u < B[1]; u += e) for (let v = B[2]; v < B[3]; v += e) if (dansAnneau(L, u + e / 2, v + e / 2)) quad(W(u, v, H(u, v)), W(u + e, v, H(u + e, v)), W(u + e, v + e, H(u + e, v + e)), W(u, v + e, H(u, v + e)), toit, texT, e / 3.2, e / 3.2);
+        parts = [{ P: aireDe(L) < 0 ? L.reverse() : L, B, t: { nom: 'laser', plans: [[0, 0, 0]] }, H }];
+      }
+      const murHaut = (q, u, v) => q.H ? q.H(u * .97, v * .97) : y(q.t, u, v);
+      // 4. Murs, jusqu'au dessous du toit, et pans de toiture
+      for (const q of parts) {
+        const { P, t } = q;
+        P.forEach((a, i) => {
+          const d = P[(i + 1) % P.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]); if (l < .05) return; const T = [0, 1];
+          if (q.H) for (let k = 1; k < l / 1.2; k++) T.push(k * 1.2 / l); else for (let m = 0; m < t.plans.length; m++) for (let n = m + 1; n < t.plans.length; n++) { const D = [0, 1, 2].map(k => t.plans[m][k] - t.plans[n][k]), e = D[0] * a[0] + D[1] * a[1] + D[2], f = D[0] * d[0] + D[1] * d[1] + D[2]; if (e * f < 0) T.push(e / (e - f)); }
+          T.sort((e, f) => e - f); for (let k = 0; k + 1 < T.length; k++) { const [u, v, m, n] = [melange(a[0], d[0], T[k]), melange(a[1], d[1], T[k]), melange(a[0], d[0], T[k + 1]), melange(a[1], d[1], T[k + 1])], h1 = Math.max(bas + 1, murHaut(q, u, v)), h2 = Math.max(bas + 1, murHaut(q, m, n)), A1 = W(u, v, bas), A2 = W(m, n, bas), A3 = W(m, n, h2), A4 = W(u, v, h1), e0 = T[k] * l / 4, e1 = T[k + 1] * l / 4; tri(A1, A2, A3, mur, texM, [[e0, 0], [e1, 0], [e1, (h2 - bas) / 4]]); tri(A1, A3, A4, mur, texM, [[e0, 0], [e1, (h2 - bas) / 4], [e0, (h1 - bas) / 4]]); }
+        });
+        if (q.H) continue;
+        const deb = t.nom === 'plat' || leger ? .15 : .5, O = P.map((a, i) => {   // débord : le contour poussé vers l'extérieur
+          const p0 = P[(i - 1 + P.length) % P.length], n = P[(i + 1) % P.length], n1 = [a[1] - p0[1], p0[0] - a[0]], n2 = [n[1] - a[1], a[0] - n[0]], l1 = Math.hypot(...n1) || 1, l2 = Math.hypot(...n2) || 1, x = n1[0] / l1 + n2[0] / l2, z = n1[1] / l1 + n2[1] / l2, k = deb * 2 / Math.max(.6, x * x + z * z); return [a[0] + x * k, a[1] + z * k]; });
+        t.plans.forEach((f, i) => {
+          let R = O; t.plans.forEach((o, j) => { if (j !== i && R.length > 2) R = couper(R, o[0] - f[0], o[1] - f[1], o[2] - f[2]); }); if (R.length < 3 || Math.abs(aireDe(R)) < .05) return;
+          const l = Math.hypot(f[0], f[1]), ex = l > .02 ? f[0] / l : 0, ez = l > .02 ? f[1] / l : 1, et = Math.sqrt(1 + l * l), V2 = R.map(k => new THREE.Vector2(k[0], k[1])), Y = k => f[0] * k[0] + f[1] * k[1] + f[2] + .07, uv = k => [(k[0] * ez - k[1] * ex) / 3.2, (k[0] * ex + k[1] * ez) * et / 3.2];
+          for (const q3 of THREE.ShapeUtils.triangulateShape(V2, [])) tri(...q3.map(k => W(R[k][0], R[k][1], Y(R[k]))), toit, t.nom === 'plat' ? 0 : texT, q3.map(k => uv(R[k])));
+        });
+        if (route < 90) O.forEach((a, i) => { const d = O[(i + 1) % O.length], T = [0, 1]; for (let m = 0; m < t.plans.length; m++) for (let n = m + 1; n < t.plans.length; n++) { const D = [0, 1, 2].map(k => t.plans[m][k] - t.plans[n][k]), e = D[0] * a[0] + D[1] * a[1] + D[2], f = D[0] * d[0] + D[1] * d[1] + D[2]; if (e * f < 0) T.push(e / (e - f)); } T.sort((e, f) => e - f);
+          for (let k = 0; k + 1 < T.length; k++) { const e = [melange(a[0], d[0], T[k]), melange(a[1], d[1], T[k])], f = [melange(a[0], d[0], T[k + 1]), melange(a[1], d[1], T[k + 1])], h1 = y(t, ...e) + .08, h2 = y(t, ...f) + .08; quad(W(...e, h1 - .22), W(...f, h2 - .22), W(...f, h2), W(...e, h1), bois ? volet : rive); } });
+      }
+      // 5. Fenêtres et portes, seulement près de la route. Nombre d'étages : cadastre et hauteur mesurée
+      const L0 = A.map(loc), L = aireDe(L0) < 0 ? L0.reverse() : L0, posees = M.map(m => m.pos.length / 3); let nb = 0;
+      if (route < 59 && !/agricole|industriel/i.test(usage)) {
+        let grand = 0, iG = 0; L.forEach((a, i) => { const d = L[(i + 1) % L.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), q = W((a[0] + d[0]) / 2, (a[1] + d[1]) / 2, 0), n = p.proche(q[0], q[2]).d, w = l - n * .12; if (w > grand) { grand = w; iG = i; } });
+        L.forEach((a, i) => {
+          const d = L[(i + 1) % L.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]); if (l < 2.4) return; const ex = (d[0] - a[0]) / l, ez = (d[1] - a[1]) / l, nx = ez, nz = -ex, mu = (a[0] + d[0]) / 2, mv = (a[1] + d[1]) / 2;
+          const part = parts.find(q => dansAnneau(q.P, mu - nx * .3, mv - nz * .3)) || parts[0], Hm = Math.min(murHaut(part, a[0] + ex * .4, a[1] + ez * .4), murHaut(part, d[0] - ex * .4, d[1] - ez * .4)), milieu = murHaut(part, mu, mv), s1 = W(mu, mv, 0), pied = Math.max(solFin(s1[0], s1[2]), sol - 1.5), mh = Hm - pied; if (mh < 2.1) return;
+          const vis = parts.length > 1 && parts.some(q => q !== part && dansAnneau(q.P, mu + nx * .3, mv + nz * .3)); if (vis) return;
+          const plaque = (c, yb, dl, dh, s, k) => { const e = t => [a[0] + ex * (c + t) + nx * s, a[1] + ez * (c + t) + nz * s], f = e(-dl), h = e(dl); quad(W(...f, yb), W(...h, yb), W(...h, yb + dh), W(...f, yb + dh), k); };
+          if (monument) { for (let k = 0; k < Math.floor(l / 4.5); k++) plaque((k + .5) / Math.floor(l / 4.5) * l, pied + mh * .35, .4, mh * .4, .05, vitre); return; }
+          if (leger) { if (i === iG) plaque(l / 2, pied, Math.min(1.25, l * .36), Math.min(2.1, mh - .15), .05, g < .5 ? blanc : volet); return; }   // garage, abri
+          const et = borne(Math.max(+bat.nombre_d_etages || 1, Math.round((mh - .3) / 2.9)), 1, Math.max(1, Math.floor(mh / 2.25))), pas = Math.min(3, (mh - .1) / et), n = Math.max(1, Math.floor(l / 3.3));
+          for (let e = 0; e < et; e++) for (let w = 0; w < n; w++) {
+            const c = (w + .5) / n * l, yb = pied + .95 + e * pas, alea = hasard(cx + w * 13 + i * 5, cz + e * 7), hf = Math.min(1.25, pas - 1.15); if (hf < .5) continue;
+            if (!e && i === iG && w === (g * 31 % n | 0)) { plaque(c, pied, .55, 2.12, .03, blanc); plaque(c, pied, .47, 2.05, .05, porte); nb++; continue; } if (alea < .14) continue;
+            plaque(c, yb - .06, .56, hf + .12, .03, blanc); plaque(c, yb, .47, hf, .05, vitre); nb++; if (alea > .3 && l / n > 2.5 && /siden/i.test(usage)) { plaque(c - .8, yb - .03, .23, hf + .06, .07, volet); plaque(c + .8, yb - .03, .23, hf + .06, .07, volet); }
+          }
+          if (milieu - Hm > 2.3 && l > 5) { plaque(l / 2, Hm + .1, .5, 1.1, .03, blanc); plaque(l / 2, Hm + .16, .42, .98, .05, vitre); }   // lucarne de pignon
+        });
+      }
+      if (texM === 0 && !bois && !connu && route < 34 && !leger) fiches.push({ id: bat.cleabs, A, sol, h: Math.max(3, Math.min(...parts.map(q => murHaut(q, (q.B[0] + q.B[1]) / 2, q.B[2] + .3))) - sol), de: debuts[0], a: posees[0], mur: mur.clone() });
+      (b.toits ||= []).push({ id: bat.cleabs, x: cx, z: cz, formes: parts.map(q => q.t.nom), glisse: [cx - moy0[0], cz - moy0[1]], pts: parts.map(q => q.pts?.length), cadre: parts.map(q => q.B), route, err: Math.max(...parts.map(q => q.t.err || 0)), etages: nb });
     }
+    if (b.mort) return;
     const G = new THREE.Group();
     M.forEach((m, i) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2)); g.computeVertexNormals(); if (m.pos.length) g.computeBoundingSphere(); const q = new THREE.Mesh(g, matBati[i]); q.castShadow = q.receiveShadow = true; q.visible = m.pos.length > 0; G.add(q); });
-    return G;
+    b.maillage = G; groupe.add(G); if (fiches.length) lireCrepis(b, fiches).catch(() => {});
+  };
+  // Couleur réelle du crépi : lue sur les photos prises depuis la rue (Panoramax), en ignorant ciel, verdure et toits
+  const lireCrepis = async (b, fiches) => {
+    const lots = new Map(); for (const f of fiches) { const r = p.proche(...f.A[0]), k = Math.round(r.i * p.pas / 35); if (!lots.has(k)) lots.set(k, { i: r.i, L: [] }); lots.get(k).L.push(f); }
+    for (const { i, L } of lots.values()) {
+      const x = p.X[i], z = p.Z[i], [la, lo] = p.versLatLon(x - 16, z + 16), [lb, lp] = p.versLatLon(x + 16, z - 16); let F = [];
+      try { F = (await telecharger(`https://api.panoramax.xyz/api/search?bbox=${[lo, la, lp, lb].map(v => v.toFixed(6)).join(',')}&limit=5`, r => r.json())).features || []; } catch { return; }
+      if (b.mort) return; const T = new Map(L.map(f => [f, []]));
+      for (const f of F) {
+        const q = f.properties || {}, u = f.assets?.thumb?.href; if (!u || q['pers:interior_orientation']?.field_of_view !== 360 || !Number.isFinite(q['view:azimuth'])) continue;
+        let im; try { im = await imageWeb(u); } catch { continue; } const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close(); const D = g.getImageData(0, 0, c.width, c.height).data;
+        const [X, Z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]), az = q['view:azimuth'] * Math.PI / 180, ta = (q['pers:pitch'] || 0) * Math.PI / 180, ro = (q['pers:roll'] || 0) * Math.PI / 180, sa = Math.sin(az), ca = Math.cos(az), sp = Math.sin(ta), cp = Math.cos(ta), sr = Math.sin(ro), cr = Math.cos(ro);
+        const N = [cp * sa, sp, -cp * ca], H = [-sp * sa, cp, sp * ca], E = [ca, 0, sa], R = E.map((v, k) => cr * v - sr * H[k]), U = H.map((v, k) => cr * v + sr * E[k]), y0 = solFin(X, Z) + 1.9;
+        for (const [m, S] of T) { const s = Math.sign(aireDe(m.A)); m.A.forEach((a, k) => {
+          const d = m.A[(k + 1) % m.A.length], l = Math.hypot(d[0] - a[0], d[1] - a[1]), nx = (d[1] - a[1]) / l * s, nz = -(d[0] - a[0]) / l * s, mx = X - (a[0] + d[0]) / 2, mz = Z - (a[1] + d[1]) / 2, w = Math.hypot(mx, mz); if (l < 3 || w > 34 || w < 4 || (mx * nx + mz * nz) / w < .3) return;
+          for (let e = 0; e < 12; e++) for (let n = 0; n < 7; n++) { const t = .08 + e / 11 * .84, v = [melange(a[0], d[0], t) - X, m.sol + m.h * (.45 + n / 6 * .47) - y0, melange(a[1], d[1], t) - Z], L = Math.hypot(...v); if (v[1] / L < .01) continue; const o = B => (v[0] * B[0] + v[1] * B[1] + v[2] * B[2]) / L, px = Math.floor((.5 + Math.atan2(o(R), o(N)) / 6.2832) * c.width) % c.width, py = borne(Math.floor((.5 - Math.asin(borne(o(U), -1, 1)) / 3.1416) * c.height), 0, c.height - 1), j = (py * c.width + px) * 4; S.push([D[j], D[j + 1], D[j + 2]]); }
+        }); }
+      }
+      for (const [m, S] of T) {
+        const bons = S.filter(([r, g, v]) => { const l = r * .3 + g * .59 + v * .11; return l > 88 && v < r * 1.06 && g < r * 1.03 && g > r * .85 && r < v * 1.75 && r - v < 90 && l < 250; }); if (S.length < 40 || bons.length < Math.max(14, S.length * .12)) continue;
+        bons.sort((a, c) => a[1] - c[1]); const h = bons.slice(bons.length * .35 | 0, Math.ceil(bons.length * .85)), q = [0, 1, 2].map(k => LIN[Math.round(h.reduce((s, v) => s + v[k], 0) / h.length)]), l = q[0] * .3 + q[1] * .59 + q[2] * .11, k = borne(l * 1.7, .42, .74) / l, C = q.map(v => +(v * k).toFixed(3)); crepis.ecrire(m.id, C);
+        const col = b.maillage.children[0].geometry.attributes.color; for (let j = m.de; j < m.a; j++) if (Math.abs(col.getX(j) - m.mur.r) + Math.abs(col.getY(j) - m.mur.g) + Math.abs(col.getZ(j) - m.mur.b) < .004) col.setXYZ(j, ...C); col.needsUpdate = true; b.crepis = (b.crepis || 0) + 1;
+      }
+    }
   };
   const chargerPave = async (bi, bj) => {
     const cle = bi + ',' + bj, b = { bi, bj, pret: false, mort: false, maillage: null, masque: null, mnt: null, mnh: null, arbres: null, canopee: null }; pave.set(cle, b);
-    const x0 = bi * BLOC, z0 = bj * BLOC, [bois, bat, mnt, mnh] = await Promise.all([bdTopo(p, 'zone_de_vegetation', 'nature', x0, z0, x0 + BLOC, z0 + BLOC, 1500).catch(() => []), bdTopo(p, 'batiment', 'hauteur', x0, z0, x0 + BLOC, z0 + BLOC, 4000).catch(() => []), lidar(p, 'MNT', x0, z0, BLOC, NT).catch(() => null), lidar(p, 'MNH', x0, z0, BLOC, NH).catch(() => null)]);
+    const x0 = bi * BLOC, z0 = bj * BLOC, [bois, bat, mnt, mnh] = await Promise.all([bdTopo(p, 'zone_de_vegetation', 'nature', x0, z0, x0 + BLOC, z0 + BLOC, 1500).catch(() => []), bdTopo(p, 'batiment', 'cleabs,nature,usage_1,hauteur,nombre_d_etages,materiaux_des_murs,materiaux_de_la_toiture,construction_legere', x0, z0, x0 + BLOC, z0 + BLOC, 4000).catch(() => []), lidar(p, 'MNT', x0, z0, BLOC, NT).catch(() => null), lidar(p, 'MNH', x0, z0, BLOC, NH).catch(() => null)]);
     if (b.mort) return;
     const c = document.createElement('canvas'); c.width = c.height = nM; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / PAS_M, 0, 0, 1 / PAS_M, -x0 / PAS_M, -z0 / PAS_M);
     for (const f of bois) { const e = essence(f.nature || ''); if (!e) continue; x.fillStyle = `rgb(${e * 40},0,0)`; x.beginPath(); for (const a of f.anneaux) { a.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); } x.fill('evenodd'); }
@@ -1104,7 +1246,11 @@ function construireMonde(p, geo) {
     if (mnt) b.mnt = mnt.map(v => v === v ? v : NaN);
     b.bat = bat.filter(f => { const q = f.anneaux[0][0]; return q[0] >= x0 && q[0] < x0 + BLOC && q[1] >= z0 && q[1] < z0 + BLOC; });
     if (mnh) { await attendre(0); reperer(b, mnh, bat, x0, z0); }
-    b.pret = true;
+    b.pret = true; b.laser = [];
+    // Toits proches de la route : relevé laser fin (70 cm), par petits rectangles
+    const lots = new Map(); for (const f of b.bat) { const A = f.anneaux[0], q = A[0]; f.route = Math.min(...A.map(k => p.proche(k[0], k[1]).d)); if (f.route > 58 || !mnt) continue; const k = Math.floor(q[0] / 110) + ',' + Math.floor(q[1] / 110), [a, c, d, e] = cadre(A), L = lots.get(k) || [1e9, -1e9, 1e9, -1e9]; lots.set(k, [Math.min(L[0], a), Math.max(L[1], c), Math.min(L[2], d), Math.max(L[3], e)]); }
+    await Promise.all([...lots.values()].map(L => { const a = L[0] - 4, c = L[2] - 4, l = L[1] - L[0] + 8, h = L[3] - L[2] + 8, n = Math.min(400, Math.ceil(l / .7)), m = Math.min(400, Math.ceil(h / .7)); return lidar(p, 'MNS', a, c, l, n, h, m).then(T => b.laser.push({ a, c, l, h, n, m, T }), () => {}); }));
+    b.toitsPrets = true;
   };
   // Repère chaque arbre dans le relevé laser : un sommet local = un arbre, avec sa hauteur et sa largeur
   const reperer = (b, mnh, bat, x0, z0) => {
@@ -1279,9 +1425,9 @@ function construireMonde(p, geo) {
     if (geo && !aFaire.length) {   // plante les arbres dès que la forêt du secteur est arrivée
       const L = [...tuiles.values()].filter(t => !t.mort && (!t.objets || (!t.fini && t.eloignement <= 1))).sort((a, b) => a.eloignement - b.eloignement); let fait = false;
       for (const t of L) { const x = t.i * TUILE, z = t.j * TUILE; if (!voisinsPrets(x - 62, z - 62, x + TUILE + 62, z + TUILE + 62)) continue; finir(t); fait = true; if (!toutDeSuite) break; }
-      if (!fait || toutDeSuite) for (const b of pave.values()) if (b.pret && !b.maillage && voisinsPrets(b.bi * BLOC - 40, b.bj * BLOC - 40, (b.bi + 1) * BLOC + 40, (b.bj + 1) * BLOC + 40)) {
+      if (!fait || toutDeSuite) for (const b of pave.values()) if (b.toitsPrets && !b.construit && voisinsPrets(b.bi * BLOC - 40, b.bj * BLOC - 40, (b.bi + 1) * BLOC + 40, (b.bj + 1) * BLOC + 40)) {
         if (!toutDeSuite && !b.bat.every(f => { const q = f.anneaux[0][0], t = tuiles.get(Math.floor(q[0] / TUILE) + ',' + Math.floor(q[1] / TUILE)); return !t || t.pix || t.normale === undefined; }) && (b.essais = (b.essais || 0) + 1) < 400) continue;   // on attend la photo pour la couleur des toits
-        b.maillage = batir(b.bat); groupe.add(b.maillage); if (!toutDeSuite) break; }
+        b.construit = true; batir(b, toutDeSuite); if (!toutDeSuite) break; }
     }
     while (aFaire.length) { creer(aFaire.pop()); if (!aFaire.length) finaliser(); if (!toutDeSuite) break; }
     for (const t of troncons) { const s = t.geometry.boundingSphere; t.visible = Math.hypot(s.center.x - x, s.center.z - z) < 780 + s.radius; }
@@ -1424,7 +1570,7 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v9';
+const VERSION = 'v10';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -2151,7 +2297,7 @@ photos.avancer(etat.metres - 6.2, dt);
   }
 
   if (t - tHud > 200) {
-    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Relief lointain : Tilezen Jörð' : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
+    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
     simulerPente(pente); nomVue(); majSeance(); dessinerPosition(pA, pente);
     $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(etat.parcouru / 1000);
@@ -2169,7 +2315,7 @@ photos.avancer(etat.metres - 6.2, dt);
    ===================================================================== */
 changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
