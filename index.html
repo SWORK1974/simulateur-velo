@@ -269,7 +269,7 @@
       <label class="choix">Saison<select id="sSaison"></select></label>
       <label class="choix">Météo<select id="sMeteo"></select></label>
     </section>
-    <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX</button></section>
+    <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX téléchargé</button></section>
     <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
   </div>
   <footer><div><div id="resume"></div><small style="color:var(--doux);font-size:10px">Sons de foule : starlite, Pierre Marshall, WebbFilmsUK (CC BY 4.0). Animaux : Amada44, Secretlondon (CC BY-SA 3.0). Via Wikimedia Commons</small></div><button id="rouler">Rouler</button></footer>
@@ -2635,7 +2635,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v24';
+const VERSION = 'v25';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -3246,7 +3246,13 @@ $('rouler').onclick = async () => {
 };
 
 // Ajout de GPX depuis la tablette
-$('ajouterGpx').onclick = () => $('fichier').click();
+// Ouvre le sélecteur directement dans les téléchargements quand le navigateur le permet, sinon le sélecteur habituel
+async function choisirFichiers(champ, id) {
+  if (!window.showOpenFilePicker) { champ.click(); return; }
+  let poignees; try { poignees = await showOpenFilePicker({ id, startIn: 'downloads', multiple: true }); } catch (e) { if (e.name !== 'AbortError') { console.warn('Sélecteur :', e.message); champ.click(); } return; }
+  try { const d = new DataTransfer(); for (const p of poignees) d.items.add(await p.getFile()); champ.files = d.files; champ.dispatchEvent(new Event('change')); } catch (e) { console.warn('Fichier :', e.message); message('Je n’arrive pas à lire ce fichier. Vérifie qu’il est bien téléchargé sur la tablette.', 6000); }
+}
+$('ajouterGpx').onclick = () => choisirFichiers($('fichier'), 'gpx');
 $('fichier').onchange = async e => {
   const fichiers = [...e.target.files]; e.target.value = ''; let bons = 0;
   for (const f of fichiers) {
@@ -3282,7 +3288,7 @@ function lireSeance(texte, fichier) {
   return { id: 'p:' + fichier, nom, type: 'Mes séances', info: `${bons.length} blocs`, perso: true, blocs: bons };
 }
 const garderSeances = () => memoire.ecrire('mesSeances', JSON.stringify(mesSeances));
-$('ajouterSeance').onclick = () => $('fichierSeance').click();
+$('ajouterSeance').onclick = () => choisirFichiers($('fichierSeance'), 'seances');
 $('fichierSeance').onchange = async e => {
   const fichiers = [...e.target.files]; e.target.value = '';
   for (const f of fichiers) try { const p = lireSeance(await f.text(), f.name); mesSeances = [...mesSeances.filter(q => q.id !== p.id), p]; choixSeance = p; filtre = 'Mes séances'; memoire.ecrire('seance', p.id); } catch (err) { message(`${f.name} : ${err.message}`, 6000); }
