@@ -10,15 +10,16 @@
 <link rel="apple-touch-icon" href="icone-192.png">
 
 <style>
+  @font-face { font-family: "Rubik"; src: url("https://cdn.jsdelivr.net/npm/@fontsource-variable/rubik@5.3.1/files/rubik-latin-wght-normal.woff2") format("woff2"); font-weight: 300 900; font-display: swap; }
   :root {
-    --panneau: rgba(12, 30, 40, .84);
+    --panneau: rgba(38, 50, 62, .8);
     --trait: rgba(255, 255, 255, .14);
     --texte: #f5f3ea;
     --doux: #b4c4c8;
     --accent: #ffd23f;
     --ok: #63d88a;
     --alerte: #ff8a5c;
-    --chiffres: "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", Arial, sans-serif;
+    --chiffres: "Rubik", "Arial Black", Roboto, sans-serif;
   }
   * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
   html, body {
@@ -37,53 +38,63 @@
   button:disabled { opacity: .4; }
   button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   .panneau { position: fixed; background: var(--panneau); border-radius: 14px; padding: 10px; }
-  .num { font-family: var(--chiffres); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .num { font-family: var(--chiffres); font-variant-numeric: tabular-nums; font-weight: 800; }
 
-  /* En haut à gauche : mes données */
-  #mesures { top: 10px; left: 10px; width: 216px; }
-  #watts { font-size: 68px; line-height: .95; }
-  #watts small, .mesure small { font-size: 16px; color: var(--doux); font-weight: 500; margin-left: 4px; }
-  #source { color: var(--doux); font-size: 13px; min-height: 17px; }
-  .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--trait); }
-  .mesure { font-size: 27px; line-height: 1.1; white-space: nowrap; }
+  /* Disposition façon Zwift. En haut à gauche : puissance, cadence, cardio */
+  :root { --z: 1; } @media (max-width: 1100px) { :root { --z: .8; } } @media (max-width: 1000px) { :root { --z: .75; } } @media (min-width: 1700px) { :root { --z: 1.3; } }
+  .panneau { zoom: var(--z); border-radius: 10px; font-family: var(--chiffres); }
+  .ico { width: 24px; height: 24px; flex: none; fill: currentColor; }
+  #mesures { top: 10px; left: 10px; width: 270px; }
+  #watts { font-size: 62px; line-height: .95; display: flex; align-items: center; } #watts .ico { width: 40px; height: 40px; margin-right: auto; } #watts small { font-size: 30px; margin-left: 3px; align-self: flex-end; line-height: 1.25; }
+  #zones { position: relative; display: flex; height: 9px; margin: 8px -10px; } #zones i { height: 100%; } #zones b { position: absolute; top: -4px; width: 4px; height: 17px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 3px #000; }
+  .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+  .mesure { display: flex; align-items: center; justify-content: space-between; text-align: right; font-size: 34px; line-height: .95; white-space: nowrap; } .mesure small { display: block; font-size: 15px; font-weight: 700; }
+  #source { color: var(--doux); font-size: 12px; margin-top: 6px; text-align: center; font-weight: 500; }
+  .battement { color: #ff5a64; }
+  /* Entraînement : la liste des blocs remplace les données, qui passent au centre */
+  #liste { display: none; top: 10px; left: 10px; width: 236px; } .atelier #liste { display: block; } .atelier #mesures { display: none; }
+  #liste h3 { font-size: 16px; font-weight: 800; line-height: 1.1; } #liste p { font-size: 13px; color: var(--doux); margin: 2px 0 6px; font-weight: 500; }
+  #listeBlocs { max-height: calc((100vh / var(--z)) - 330px); overflow: hidden; display: grid; gap: 3px; align-content: start; }
+  #listeBlocs div { display: flex; justify-content: space-between; gap: 6px; border-radius: 6px; padding: 5px 9px; font-size: 16px; font-weight: 700; line-height: 1.1; color: #16242c; opacity: .72; } #listeBlocs div.fait { opacity: .28; } #listeBlocs div.actif { opacity: 1; box-shadow: inset 0 0 0 2px #fff; font-size: 19px; padding: 7px 9px; }
+  #poids { width: 58px; background: none; border: 0; border-bottom: 1px solid var(--doux); border-radius: 0; color: inherit; font: inherit; text-align: center; padding: 0; } #poids::placeholder { color: #ffd23f; opacity: 1; }
 
   .coeur { display: block; width: 100%; height: 104px; }
-  #coeur { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--trait); height: 112px; }
+  #courbe { left: 10px; bottom: 10px; width: 270px; padding: 8px; } #courbe:has(canvas[hidden]) { display: none; } #coeur { height: 104px; }
   .sortie .coeur { grid-column: 1 / -1; height: 96px; }
   #bilan .coeur { width: min(640px, 88vw); height: 140px; margin: 4px 0 10px; }
   .coeur[hidden] { display: none; }
 
-  #bPhoto { position: fixed; right: 330px; bottom: 206px; width: 58px; height: 58px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: var(--panneau); }
-  #bHeure { position: fixed; right: 398px; bottom: 206px; height: 58px; min-width: 78px; border-radius: 29px; background: var(--panneau); font-size: 21px; }
   #bPhoto svg { width: 28px; height: 28px; }
   #eclair { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 40; } #eclair.flash { animation: flash .5s ease-out; }
   @keyframes flash { from { opacity: .85; } to { opacity: 0; } }
   #album { position: fixed; inset: 0; z-index: 60; background: #0c1c25; display: flex; flex-direction: column; gap: 12px; padding: 14px; } #album[hidden] { display: none; }
   #album img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } #album p { flex: 1; display: grid; place-items: center; color: var(--doux); text-align: center; } #album [hidden] { display: none; }
   #album .barre { display: flex; gap: 10px; justify-content: center; align-items: center; } #album .barre span { min-width: 74px; text-align: center; } #albPartager { background: var(--accent); color: #1d2a10; }
-  @media (max-width: 1000px) { #bPhoto { right: 296px; bottom: 176px; width: 50px; height: 50px; } #bHeure { right: 354px; bottom: 176px; height: 50px; min-width: 70px; font-size: 19px; } }
 
-  /* En haut au centre : bloc en cours */
-  #seance { top: 10px; left: 236px; right: 236px; max-width: 620px; margin: 0 auto; }
-  #ligneBloc { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  #nomBloc { font-weight: 700; font-size: 17px; }
-  #blocSuivant { color: var(--doux); font-size: 13px; }
-  #cible { font-size: 38px; line-height: 1; color: var(--accent); white-space: nowrap; }
-  #chrono { font-size: 38px; line-height: 1; white-space: nowrap; }
-  #graphe { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 44px; margin-top: 8px; }
-  #graphe div { border-radius: 3px 3px 0 0; opacity: .5; }
-  #graphe div.actif { opacity: 1; }
+  /* En haut au centre : vitesse, distance, dénivelé, temps, puis le bloc en cours */
+  #seance { top: 10px; left: 50%; transform: translateX(-50%); width: 560px; padding: 8px 14px 10px; }
+  #barreHaut { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; } #barreHaut > div { display: flex; justify-content: flex-end; align-items: flex-end; gap: 4px; font-size: 36px; line-height: 1; white-space: nowrap; } #barreHaut small { font-size: 14px; font-weight: 700; line-height: 1.35; }
+  #avance { height: 4px; margin-top: 6px; background: rgba(255,255,255,.55); border-radius: 2px; } #avance i { display: block; height: 100%; width: 0; background: #ff6b1a; border-radius: 2px; }
+  #ligneBloc { display: none; grid-template-columns: 146px 1fr 118px; gap: 14px; margin-top: 10px; align-items: stretch; } .atelier #ligneBloc { display: grid; }
+  #carteBloc { border-radius: 8px; padding: 8px 6px; display: flex; flex-direction: column; justify-content: center; gap: 5px; text-align: center; color: #16242c; background: #9fb0b6; }
+  #nomBloc { font-weight: 800; font-size: 16px; line-height: 1.05; text-transform: uppercase; } #cible { font-size: 30px; line-height: 1; } #dureeBloc { font-size: 15px; font-weight: 700; }
+  #jauge { position: relative; height: 24px; border-radius: 6px; background: #16242c; overflow: hidden; } #jauge i { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255,255,255,.38); } #chrono { position: absolute; right: 8px; top: 0; font-size: 21px; line-height: 25px; }
+  #grosWatts { text-align: center; font-size: 82px; line-height: .98; white-space: nowrap; } #grosWatts small { font-size: 32px; } #blocSuivant { color: #dfe7ea; font-size: 14px; font-weight: 600; text-align: center; }
+  #cote { display: grid; align-content: space-between; } #cote div { display: flex; align-items: center; justify-content: flex-end; gap: 7px; font-size: 32px; line-height: 1; } #cote .petit { font-size: 23px; } #cote small { font-size: 13px; width: 24px; text-align: center; font-weight: 700; line-height: 1; }
+  #graphe { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-bottom: 7px; }
+  #graphe div { border-radius: 3px 3px 0 0; opacity: .5; } #graphe div.actif { opacity: 1; }
   #graphe i { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #fff; border-radius: 2px; }
 
-  /* En haut à droite : Bluetooth */
-  #appareils { top: 10px; right: 10px; width: 216px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  /* Réglages : ouverts avec le bouton Options */
+  #appareils { bottom: 92px; right: 10px; width: 330px; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: rgba(12, 30, 40, .94); z-index: 5; } #appareils[hidden] { display: none; } #appareils .rang { grid-column: 1 / -1; }
+  #bHeure::before { content: "Heure "; }
   .ble { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; text-align: left; line-height: 1.15; }
   .ble::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; background: #6d8790; }
   .ble[data-etat="attente"]::before { background: var(--accent); }
   .ble[data-etat="ok"]::before { background: var(--ok); }
   .ble[data-etat="erreur"]::before { background: var(--alerte); }
   .ble small { display: block; font-weight: 400; font-size: 12px; color: var(--doux); }
-  #appareils .ble { display: none; } #arreter { grid-column: 1 / -1; background: #a8323a; }
+  #appareils .ble { display: none; } #arreter { background: #a8323a; }
   #appareils button small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); }
   .choix { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 2px; font-size: 14px; color: var(--doux); }
   .choix select { min-height: 44px; width: 100%; font: inherit; font-size: 15px; font-weight: 500; color: var(--texte); background: #21404e; border: 1px solid var(--trait); border-radius: 10px; padding: 0 8px; }
@@ -91,18 +102,22 @@
   #appareils button:not(.ble) { font-size: 13px; padding: 0 4px; min-height: 44px; }
 
   /* En bas */
-  #carte { left: 10px; bottom: 10px; width: 186px; height: 186px; padding: 6px; }
+  /* En haut à droite : la carte, puis le profil du parcours */
+  #carte { right: 10px; top: 10px; width: 280px; height: 176px; padding: 0; border-radius: 10px 10px 0 0; overflow: hidden; }
+  #vPente { position: absolute; right: 9px; bottom: 7px; font-size: 30px; line-height: 1; text-shadow: 0 0 4px #000, 0 0 4px #000; }
   #carte canvas, #profil canvas { display: block; width: 100%; height: 100%; }
-  #credits { position: fixed; left: 206px; bottom: 200px; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-  #profil { left: 206px; right: 330px; bottom: 82px; height: 114px; padding: 6px; }
-  #simulation { left: 206px; right: 330px; bottom: 10px; height: 64px; display: flex; align-items: center; gap: 12px; }
-  #simulation label { font-size: 13px; line-height: 1.2; flex: none; width: 112px; }
-  #simulation output { font-size: 24px; flex: none; min-width: 66px; white-space: nowrap; text-align: right; }
+  #profil { right: 10px; top: 186px; width: 280px; height: 92px; padding: 4px 6px; border-radius: 0; }
+  #route { right: 10px; top: 278px; width: 280px; padding: 5px 10px 7px; border-radius: 0 0 10px 10px; display: flex; justify-content: space-between; gap: 8px; font-size: 16px; font-weight: 700; } #nomRoute { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #resteRoute { white-space: nowrap; }
+  #credits { position: fixed; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
+  #simulation { right: 10px; bottom: 14px; width: 290px; height: 66px; display: flex; align-items: center; gap: 8px; } .capteur #simulation { display: none; }
+  #simulation label { font-size: 12px; line-height: 1.2; flex: none; width: 74px; } #infoSimu { display: none; }
+  #simulation output { font-size: 20px; flex: none; min-width: 58px; white-space: nowrap; text-align: right; }
   #curseur { flex: 1; min-width: 0; height: 44px; appearance: none; -webkit-appearance: none; background: transparent; touch-action: none; }
   #curseur::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: #46636e; }
   #curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -15px; border-radius: 50%; background: var(--accent); border: 4px solid #0f2430; }
   #curseur:disabled { opacity: .35; }
-  #commandes { right: 10px; bottom: 10px; width: 310px; display: grid; gap: 7px; }
+  /* En bas au centre : les boutons */
+  #commandes { left: 50%; transform: translateX(-50%); bottom: 14px; display: flex; gap: 6px; padding: 7px; } #commandes button { font-size: 14px; min-height: 54px; padding: 0 10px; line-height: 1.1; white-space: nowrap; } #commandes button small { display: block; font-weight: 500; font-size: 11px; color: var(--doux); } #commandes #intMoins, #commandes #intPlus { padding: 0 8px; } #commandes #demarrer { font-size: 17px; min-width: 104px; } #commandes #passer { white-space: normal; width: 74px; } #intensite { align-self: center; text-align: center; min-width: 62px; font-size: 18px; white-space: nowrap; } #intensite span { display: block; font-size: 10px; font-weight: 500; color: var(--doux); }
   .rang { display: grid; grid-template-columns: 74px 1fr 74px; gap: 7px; align-items: center; text-align: center; }
   .rang.gros { grid-template-columns: 1.35fr 1fr; }
   .rang.gros button { min-height: 58px; font-size: 17px; }
@@ -120,7 +135,7 @@
   .plein[hidden] { display: none; }
   #bilan { background: rgba(9, 24, 32, .86); }
   #bilan h2 { font-size: 30px; }
-  #bilan dl { display: grid; grid-template-columns: repeat(4, auto); gap: 4px 34px; }
+  #bilan dl { display: grid; grid-auto-flow: column; gap: 4px 34px; }
   #bilan dt { grid-row: 1; color: var(--doux); font-size: 14px; }
   #bilan dd { grid-row: 2; margin: 0; font-size: 32px; }
   #bilan button { background: var(--accent); color: #1d2a10; padding: 0 30px; min-height: 56px; }
@@ -160,68 +175,60 @@
   .fit { background: var(--accent); color: #1d2a10; border-color: transparent; }
   #tourner { display: none; }
   @media (orientation: portrait) { #tourner { display: flex; } }
-  @media (max-width: 1000px) {
-    #profil, #simulation { left: 176px; right: 296px; }
-    #carte { width: 156px; height: 156px; }
-    #profil { height: 84px; } #credits { left: 176px; bottom: 170px; }
-    #commandes { width: 276px; }
-    .rang { grid-template-columns: 66px 1fr 66px; }
-    #simulation label { width: 84px; }
-    #simulation { gap: 8px; }
-    #watts { font-size: 54px; }
-    #cible, #chrono { font-size: 30px; }
-    #mesures, #appareils { width: 196px; }
-    #seance { left: 214px; right: 214px; }
-  }
   @media (max-height: 640px) { #capteurs .ble { min-height: 42px; } #capteurs { gap: 5px; } .choix { margin-top: 0; } .choix select { min-height: 38px; } }
-  #credits { max-width: calc(100vw - 640px); }
-  @media (max-width: 1000px) { #credits { max-width: calc(100vw - 612px); } }
+  #capteurs { overflow-y: auto; touch-action: pan-y; padding-right: 2px; } #capteurs .rang { flex: none; grid-template-columns: 58px minmax(0, 1fr) 58px; } #capteurs .rang button { padding: 0 2px; }
 </style>
 </head>
 <body>
 <canvas id="vue3d"></canvas>
 
 <section class="panneau" id="mesures" aria-label="Mes données">
-  <div class="num" id="watts"><span id="vWatts">0</span><small>W</small></div>
-  <div id="source"></div>
+  <div class="num" id="watts"><svg class="ico eclairZone" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 1 4 14h6l-1 9 10-14h-6z"/></svg><span id="vWatts">0</span><small>W</small></div>
+  <div id="zones"></div>
   <div class="grille">
-    <div class="mesure num"><span id="vCadence">--</span><small>tr/min</small></div>
-    <div class="mesure num"><span id="vBpm">--</span><small>bpm</small></div>
-    <div class="mesure num"><span id="vVitesse">0,0</span><small>km/h</small></div>
-    <div class="mesure num"><span id="vDistance">0,0</span><small>km</small></div>
+    <div class="mesure num"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6v4l6-5.500L12 0z"/></svg><div><span id="vCadence">--</span><small>TR/MIN</small></div></div>
+    <div class="mesure num"><svg class="ico battement" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12.300 2 8.300 2 5.300 4.300 3 7.200 3 9.100 3 11 4 12 5.700 13 4 14.900 3 16.800 3 19.700 3 22 5.300 22 8.300c0 4-3 7.200-10 12.700z"/></svg><div><span id="vBpm">--</span><small>BPM</small></div></div>
+    <div class="mesure num"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18v2.500H3zM4 11h3.500v6H4zM10.200 4h3.500v13h-3.500zM16.500 8H20v9h-3.500z"/></svg><div><span id="vMoyenne">0</span><small>W MOY</small></div></div>
+    <div class="mesure num"><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a4 4 0 0 0-3.500 6H6L3 22h18L18 8h-2.500A4 4 0 0 0 12 2zm0 2.500a1.500 1.500 0 1 1 0 3 1.500 1.500 0 0 1 0-3z"/></svg><div><span id="vWkg">--</span><small>W/KG</small></div></div>
   </div>
-  <canvas id="coeur" class="coeur" hidden role="img" aria-label="Évolution de mes pulsations pendant la sortie"></canvas>
+  <div id="source"></div>
 </section>
+<section class="panneau" id="liste" aria-label="Blocs de la séance"><div id="graphe"></div><h3 id="titreSeance"></h3><p id="resteSeance"></p><div id="listeBlocs"></div></section>
 
 <section class="panneau" id="seance" aria-label="Entraînement">
+  <div id="barreHaut" class="num"><div><span id="vVitesse">0,0</span><small>KM/H</small></div><div><span id="vDistance">0,0</span><small>KM</small></div><div><span id="vMontee">0</span><small>M D+</small></div><div><span id="vDuree">0:00</span></div></div>
+  <div id="avance"><i></i></div>
   <div id="ligneBloc">
-    <div class="num" id="cible">-- W</div>
-    <div style="text-align:center"><div id="nomBloc"></div><div id="blocSuivant"></div></div>
-    <div class="num" id="chrono">0:00</div>
+    <div id="carteBloc"><div id="nomBloc"></div><div class="num" id="cible">-- W</div><div id="dureeBloc"></div></div>
+    <div><div id="jauge"><i></i><div class="num" id="chrono">0:00</div></div><div class="num" id="grosWatts"><span data-v="vWatts">0</span><small>W</small></div><div id="blocSuivant"></div></div>
+    <div id="cote" class="num"><div><span data-v="vBpm">--</span><svg class="ico battement" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12.300 2 8.300 2 5.300 4.300 3 7.200 3 9.100 3 11 4 12 5.700 13 4 14.900 3 16.800 3 19.700 3 22 5.300 22 8.300c0 4-3 7.200-10 12.700z"/></svg></div><div><span data-v="vCadence">--</span><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-3a6 6 0 1 1-6-6v4l6-5.500L12 0z"/></svg></div><div class="petit"><span data-v="vMoyenne">0</span><svg class="ico " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18v2.500H3zM4 11h3.500v6H4zM10.200 4h3.500v13h-3.500zM16.500 8H20v9h-3.500z"/></svg></div><div class="petit"><span data-v="vWkg">--</span><small>W/<br>KG</small></div></div>
   </div>
-  <div id="graphe"></div>
 </section>
+<section class="panneau" id="courbe" aria-label="Courbe du cardio"><canvas id="coeur" class="coeur" hidden role="img" aria-label="Évolution de mes pulsations pendant la sortie"></canvas></section>
 
-<section class="panneau" id="appareils" aria-label="Appareils">
+<section class="panneau" id="appareils" aria-label="Options" hidden>
   <button class="ble" id="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
   <button class="ble" id="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
-  <button id="arreter">Arrêter la sortie</button>
   <button id="menu">Menu</button>
-  <button id="bCamera" aria-label="Changer de caméra"></button>
   <button id="pleinEcran" hidden>Plein écran</button>
   <button id="bSaison" aria-label="Changer de saison"></button>
   <button id="bMeteo" aria-label="Changer la météo"></button>
   <button id="vue">Vue</button>
   <button id="bSon" aria-label="Changer le son"></button>
+  <button id="bHeure" aria-label="Changer l'heure du jour">12:00</button>
+  <div class="rang">
+    <button id="ftpMoins" aria-label="Baisser la FTP de 5 watts">- 5W</button>
+    <div><span>Ma FTP (W)</span><input class="num" id="ftp" type="number" inputmode="numeric" min="50" max="500" value="200" aria-label="Ma FTP en watts"></div>
+    <button id="ftpPlus" aria-label="Augmenter la FTP de 5 watts">+ 5W</button>
+  </div>
 </section>
 
-<section class="panneau" id="carte" aria-label="Mini-carte"><canvas></canvas></section>
+<section class="panneau" id="carte" aria-label="Mini-carte"><canvas></canvas><div id="vPente" class="num">0 %</div></section>
+<section class="panneau" id="route"><span id="nomRoute"></span><span id="resteRoute"></span></section>
 <div id="credits" hidden>Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð</div>
 <section class="panneau" id="profil" aria-label="Profil d'altitude : touche pour te déplacer sur la boucle"><canvas></canvas></section>
 
-<button id="bPhoto" aria-label="Prendre une photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
-<button id="bHeure" class="num" aria-label="Changer l'heure du jour">12:00</button>
 <div id="eclair"></div>
 <section id="album" aria-label="Mes photos" hidden><p id="albVide">Aucune photo pour le moment. Touche l’appareil photo pendant que tu roules.</p><img id="albImage" alt="Photo de ma sortie">
   <div class="barre"><button id="albAvant" aria-label="Photo précédente">◀</button><span id="albNum"></span><button id="albApres" aria-label="Photo suivante">▶</button><button id="albPartager">Partager</button><button id="albGarder">Enregistrer</button><button id="albSuppr">Supprimer</button><button id="albFermer">Fermer</button></div></section>
@@ -233,20 +240,15 @@
 </section>
 
 <section class="panneau" id="commandes" aria-label="Commandes">
-  <div class="rang gros">
-    <button id="demarrer">Démarrer</button>
-    <button id="passer" disabled>Passer le bloc</button>
-  </div>
-  <div class="rang">
-    <button id="intMoins" aria-label="Baisser l'intensité de 5 %">- 5%</button>
-    <div><span>Intensité</span><b class="num" id="vIntensite">100 %</b></div>
-    <button id="intPlus" aria-label="Augmenter l'intensité de 5 %">+ 5%</button>
-  </div>
-  <div class="rang">
-    <button id="ftpMoins" aria-label="Baisser la FTP de 5 watts">- 5W</button>
-    <div><span>Ma FTP (W)</span><input class="num" id="ftp" type="number" inputmode="numeric" min="50" max="500" value="200" aria-label="Ma FTP en watts"></div>
-    <button id="ftpPlus" aria-label="Augmenter la FTP de 5 watts">+ 5W</button>
-  </div>
+  <button id="demarrer">Démarrer</button>
+  <button id="passer" disabled>Passer le bloc</button>
+  <button id="intMoins" aria-label="Baisser l'intensité de 5 %">- 5%</button>
+  <div id="intensite" class="num"><span>Intensité</span><b id="vIntensite">100 %</b></div>
+  <button id="intPlus" aria-label="Augmenter l'intensité de 5 %">+ 5%</button>
+  <button id="bCamera" aria-label="Changer de caméra"></button>
+  <button id="bPhoto" aria-label="Prendre une photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button>
+  <button id="bOptions" aria-expanded="false">Options</button>
+  <button id="arreter" aria-label="Arrêter la sortie">Arrêter</button>
 </section>
 
 <main id="accueil" hidden>
@@ -257,7 +259,8 @@
       <button class="ble" data-ble="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
       <button class="ble" data-ble="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
       <button class="ble" data-ble="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
-      <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
+      <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b><span id="ftpWkg"></span></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
+      <div class="rang"><button id="poidsMoins" aria-label="Baisser le poids de 1 kilo">- 1kg</button><div><span>Mon poids</span><b class="num" style="white-space:nowrap"><input id="poids" type="text" inputmode="decimal" placeholder="?" aria-label="Mon poids en kilos" autocomplete="off" maxlength="5"> kg</b></div><button id="poidsPlus" aria-label="Augmenter le poids de 1 kilo">+ 1kg</button></div>
       <label class="choix">Heure<select id="sHeure"></select></label>
       <label class="choix">Saison<select id="sSaison"></select></label>
       <label class="choix">Météo<select id="sMeteo"></select></label>
@@ -265,7 +268,7 @@
     <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX</button></section>
     <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
   </div>
-  <footer><div><div id="resume"></div><small style="color:var(--doux);font-size:10px">Sons de foule : starlite, Pierre Marshall, WebbFilmsUK (CC BY 4.0), via Wikimedia Commons</small></div><button id="rouler">Rouler</button></footer>
+  <footer><div><div id="resume"></div><small style="color:var(--doux);font-size:10px">Sons de foule : starlite, Pierre Marshall, WebbFilmsUK (CC BY 4.0). Animaux : Amada44, Secretlondon (CC BY-SA 3.0). Via Wikimedia Commons</small></div><button id="rouler">Rouler</button></footer>
   <!-- pas de "accept" : Android griserait les fichiers .gpx et .zwo -->
   <input type="file" id="fichier" multiple hidden><input type="file" id="fichierSeance" multiple hidden>
 </main>
@@ -294,7 +297,7 @@
    1. RÉGLAGES : la partie que tu peux modifier sans risque
    ===================================================================== */
 const FICHIER_GPX = 'boucle-paladru.gpx';
-const POIDS_CYCLISTE = 70;      // en kg, sert au calcul de la vitesse
+const POIDS_CYCLISTE = 70;      // en kg, utilisé tant que le poids n'est pas saisi sur l'écran d'accueil
 const POIDS_VELO = 8;           // en kg
 // Couleurs du cycliste et du vélo (codes couleur : cherche « color picker » sur Internet)
 const TENUE = {
@@ -1734,7 +1737,15 @@ function construireMonde(p, geo) {
   scene.fog.near = geo ? 900 : 500; scene.fog.far = geo ? 62000 : 7500; camera.far = geo ? 90000 : 24000; camera.updateProjectionMatrix();
   scene.add(groupe);
   for (const k in foule) foule[k].visible = !geo; for (const k in foret) foret[k].pres.count = foret[k].loin.count = 0; herbes.count = 0;
-  return { repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, lacs, tuiles, pave, get sure() { return sure; }, detruire() { fini = true; for (const o of aJeter) o.dispose(); for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
+  // Un pré : ni bois, ni lac, ni maison, ni route à moins de m mètres
+  const champ = (x, z, m = 0) => {
+    if (dansLac(x, z)) return false; const b = pave.get(Math.floor(x / BLOC) + ',' + Math.floor(z / BLOC));
+    if (geo) { if (!b?.masque || !b.pret) return null; const n = Math.round(Math.sqrt(b.masque.length)), g = (i, j) => b.masque[borne(j, 0, n - 1) * n + borne(i, 0, n - 1)], i = Math.floor((x / BLOC - b.bi) * n), j = Math.floor((z / BLOC - b.bj) * n); if (g(i, j)) return false; if (m && (b.bat || []).some(f => Math.hypot(f.anneaux[0][0][0] - x, f.anneaux[0][0][1] - z) < m + 14)) return false; }
+    else { const u = B[0] - A[0], v = B[1] - A[1], k = borne(((x - A[0]) * u + (z - A[1]) * v) / (u * u + v * v || 1), 0, 1); if (Math.hypot(A[0] + u * k - x, A[1] + v * k - z) < rayon + 25) return false; }
+    if (m) for (const o of p.routes || []) for (let k = 0; k + 1 < o.ligne.length; k++) { const [ax, az] = o.ligne[k], ex = o.ligne[k + 1][0] - ax, ez = o.ligne[k + 1][1] - az, u = borne(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); if (Math.hypot(ax + ex * u - x, az + ez * u - z) < m) return false; }
+    return true;
+  };
+  return { champ, repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, lacs, tuiles, pave, get sure() { return sure; }, detruire() { fini = true; for (const o of aJeter) o.dispose(); for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
 }
 
 /* =====================================================================
@@ -1991,7 +2002,7 @@ const panneaux = (() => {
 /* =====================================================================
    6 ter. SONS : tout est fabriqué ici, aucun fichier à télécharger
    ===================================================================== */
-const VOLUME = { vent: 1, route: 1, roueLibre: 1, meteo: 1, oiseaux: 1, cloches: 1, lac: 1, bips: 1, circulation: 1, public: 1 };   // 0 = coupé, 1 = normal, 2 = deux fois plus fort
+const VOLUME = { vent: 1, route: 1, roueLibre: 1, meteo: 1, oiseaux: 1, cloches: 1, lac: 1, bips: 1, circulation: 1, public: 1, animaux: 1 };   // 0 = coupé, 1 = normal, 2 = deux fois plus fort
 const son = (() => {
   const MODES = { tout: ['Son', 'tout'], bips: ['Son', 'bips seuls'], muet: ['Son', 'coupé'] };
   let mode = MODES[memoire.lire('son', 'tout')] ? memoire.lire('son', 'tout') : 'tout', ctx = null, N = null, prevus = [], prevu = null, dernierS = null, tReglage = 0, tLac = 0, presLac = 0, tOiseau = 4, tCloche = -1e9, dejaParti = -1e9;
@@ -2084,7 +2095,7 @@ const son = (() => {
   ];
   let fouleDemandee = false, enCours = null, derniere = null;
   function chargerFoules() {
-    if (fouleDemandee || !ctx) return; fouleDemandee = true;
+    if (fouleDemandee || !ctx) return; fouleDemandee = true; chargerCris();
     for (const f of FOULES) telecharger(f.url, q => q.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => {   // même volume pour tous, silences du début et de la fin retirés
       const d = b.getChannelData(0), pas = Math.floor(b.sampleRate * .1), E = []; for (let i = 0; i + pas < d.length; i += pas) { let q = 0; for (let j = 0; j < pas; j += 4) q += d[i + j] ** 2; E.push(Math.sqrt(q / (pas / 4))); }
       const T = [...E].sort((x, y) => x - y), fort = T[Math.floor(T.length * .8)] || .1; let i0 = 0, i1 = E.length - 1; while (i0 < i1 && E[i0] < fort * .25) i0++; while (i1 > i0 && E[i1] < fort * .25) i1--;
@@ -2110,6 +2121,14 @@ const son = (() => {
     }
     const c = ctx.createBufferSource(), g = gain(v); c.buffer = b; c.connect(filtre('highpass', 420, .5)).connect(filtre('lowpass', 6500, .5)).connect(g); g.connect(N.ambiance); c.start(t0);
   }
+  // Vrais cris d'animaux, licence CC BY-SA 3.0 : Amada44 (chiens), Secretlondon (vache)
+  const CRIS = { chien: [CM + '5/58/Barking_of_a_dog_2.ogg/Barking_of_a_dog_2.ogg.mp3', CM + 'a/a2/Barking_of_a_dog.ogg/Barking_of_a_dog.ogg.mp3'], vache: [CM + '4/48/Mudchute_cow_1.ogg/Mudchute_cow_1.ogg.mp3'] }, cris = { chien: [], vache: [] };
+  function chargerCris() { for (const k in CRIS) for (const u of CRIS[k]) telecharger(u, q => q.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { let m = 0; for (const v of b.getChannelData(0)) m = Math.max(m, Math.abs(v)); cris[k].push({ b, g: .5 / (m || 1) }); }).catch(e => console.warn('Cri indisponible :', e.message)); }
+  function animal(quoi, force, cote, hauteur = 1) {
+    const L = cris[quoi]; if (!actif() || ctx.state !== 'running' || mode !== 'tout' || !L.length) return; const c = L[Math.floor(Math.random() * L.length)], o = ctx.createBufferSource(), g = gain(c.g * force * VOLUME.animaux * (quoi === 'chien' ? .8 : .65)); o.buffer = c.b; o.playbackRate.value = hauteur * alea(.93, 1.07);
+    o.connect(filtre('lowpass', 1500 + 6500 * force, .3)).connect(g); if (ctx.createStereoPanner) { const q = ctx.createStereoPanner(); q.pan.value = cote; g.connect(q).connect(N.ambiance); } else g.connect(N.ambiance); o.start(); compte[quoi]++;
+  }
+  const compte = { chien: 0, vache: 0 };
   function encourager(n, cote) {
     if (!actif() || ctx.state !== 'running' || mode !== 'tout' || !(VOLUME.public > 0)) return; const t = ctx.currentTime + .05, v = VOLUME.public, duree = alea(5, 7.5);
     if (!foule(n, cote, v)) applaudir(t, Math.max(3, Math.min(9, n + 2)), duree, .62 * v);   // sans Internet : applaudissements fabriqués
@@ -2144,7 +2163,7 @@ const son = (() => {
   // Dans le menu, l'ambiance s'arrête
   new MutationObserver(() => { if (N && !$('accueil').hidden) { taire(); regler(true); } }).observe($('accueil'), { attributes: true, attributeFilter: ['hidden'] });
   const couper = () => { taire(); annuler(); ctx?.suspend().catch(() => {}); };
-  return { couper, FOULES, suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager };
+  return { couper, FOULES, suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager, animal, cris, compte };
 })();
 
 /* =====================================================================
@@ -2368,6 +2387,114 @@ const spectateurs = (() => {
   return { suivre, preparer, get gens() { return gens; }, get proches() { return proches; } };
 })();
 
+// --- Animaux : vaches dans les prés, chiens près des maisons, oiseaux, papillons
+const ANIMAUX = 1;                 // 0 = aucun, 1 = normal, 2 = beaucoup
+const animaux = (() => {
+  const hz = (a, b) => hasard(a * 5.31 + b * 2.9, 47 + b), HAUT = V(0, 1, 0), M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), P4 = V(0, 0, 0), S4 = V(1, 1, 1), C1 = new THREE.Color(), temps = { value: 0 };
+  // Une forme faite de plusieurs morceaux ; « genre » dit au dessin lequel est lequel
+  function espece(morceaux, max, mouvement, couleur, options = {}) {
+    morceaux = morceaux.map(([g, k]) => [g.index ? g.toNonIndexed() : g, k]); const n = morceaux.reduce((a, [g]) => a + g.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), G = new Float32Array(n); let o = 0;
+    for (const [g, k] of morceaux) { P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); G.fill(k, o, o += g.attributes.position.count); }
+    const geo = new THREE.BufferGeometry(), at = (nom, a, k, C = THREE.BufferAttribute) => { const q = new C(a, k); geo.setAttribute(nom, q); return q; }; at('position', P, 3); at('normal', N, 3); at('genre', G, 1);
+    const I = THREE.InstancedBufferAttribute, c1 = at('c1', new Float32Array(max * 3), 3, I), c2 = at('c2', new Float32Array(max * 3), 3, I), etatA = at('etatA', new Float32Array(max * 3), 3, I), m = new THREE.MeshLambertMaterial({ color: '#fff', side: options.deux ? THREE.DoubleSide : THREE.FrontSide });
+    m.customProgramCacheKey = () => mouvement + couleur;   // sinon toutes les espèces partageraient le même programme
+    m.onBeforeCompile = q => {
+      q.uniforms.temps = temps; q.vertexShader = 'uniform float temps; attribute float genre; attribute vec3 c1, c2, etatA; varying vec3 vP; varying vec3 vC1, vC2; varying float vG, vS;\n' + q.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vP = position; vC1 = c1; vC2 = c2; vG = genre; vS = etatA.x; float ph = etatA.x * 6.283;\n${mouvement}`);
+      q.fragmentShader = `varying vec3 vP; varying vec3 vC1, vC2; varying float vG, vS;
+        float hb(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.7))) * 43758.5); }
+        float br(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(hb(i), hb(i + vec3(1,0,0)), f.x), mix(hb(i + vec3(0,1,0)), hb(i + vec3(1,1,0)), f.x), f.y), mix(mix(hb(i + vec3(0,0,1)), hb(i + vec3(1,0,1)), f.x), mix(hb(i + vec3(0,1,1)), hb(i + vec3(1,1,1)), f.x), f.y), f.z); }\n` + q.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n vec3 co = vC1;\n${couleur}\n diffuseColor.rgb *= co;`);
+    };
+    const o3 = new THREE.InstancedMesh(geo, m, max); o3.count = 0; o3.frustumCulled = false; o3.castShadow = !options.sansOmbre; scene.add(o3);
+    return { o3, teindre(i, a, b) { C1.set(a).toArray(c1.array, i * 3); C1.set(b).toArray(c2.array, i * 3); c1.needsUpdate = c2.needsUpdate = true; }, etat(i, a, b, c) { etatA.setXYZ(i, a, b, c); etatA.needsUpdate = true; },
+      poser(i, x, y, z, cap, t = 1, roulis = 0) { Q4.setFromEuler(new THREE.Euler(0, cap, roulis, 'YXZ')); o3.setMatrixAt(i, M4.compose(P4.set(x, y, z), Q4, S4.setScalar(t))); o3.instanceMatrix.needsUpdate = true; } };
+  }
+  const cap = (r, l, a = 4, b = 10) => new THREE.CapsuleGeometry(r, l, a, b), bou = (r, a = 10, b = 8) => new THREE.SphereGeometry(r, a, b), cone = (a, b, h, n = 7) => new THREE.CylinderGeometry(a, b, h, n);
+  // La vache regarde vers +z. genre : 0 robe, 1 tête et cou, 2 pattes, 3 sabots et cornes, 4 rose, 5 queue, 6 oreilles, 7 yeux
+  const V0 = [[cap(.37, 1.05, 5, 14).rotateX(Math.PI / 2).scale(.92, 1.05, 1).translate(0, 1.02, -.05), 0], [bou(.36, 12, 9).scale(.95, .95, .8).translate(0, 1.1, -.72), 0], [bou(.35, 12, 9).scale(.85, 1.08, .8).translate(0, 1.05, .6), 0], [bou(.15).scale(1, .75, 1.1).translate(0, .66, -.45), 4],
+    [cone(.15, .23, .62, 9).rotateX(1.02).translate(0, 1.23, .95), 1], [cap(.135, .2, 4, 10).rotateX(1.95).translate(0, 1.33, 1.33), 1], [bou(.11).scale(1.05, .85, .8).translate(0, 1.21, 1.52), 4.5], [cone(.025, .05, .7).rotateX(.12).translate(0, .82, -1.04), 5], [bou(.06).scale(1, 1.8, 1).translate(0, .45, -1.09), 5]];
+  for (const c of [-1, 1]) { V0.push([cap(.05, .12, 3, 7).rotateZ(1.35 * c).scale(1, 1, .55).translate(c * .2, 1.42, 1.2), 6], [cone(.012, .028, .17, 6).rotateZ(-.9 * c).translate(c * .13, 1.5, 1.22), 3.5], [bou(.024, 6, 5).translate(c * .118, 1.38, 1.36), 7]); for (const z of [-.68, .52]) V0.push([cone(.115, .07, .5, 8).translate(c * .2, .64, z), 2], [cone(.058, .055, .34, 7).translate(c * .2, .27, z), 2], [cone(.062, .08, .1, 7).translate(c * .2, .05, z), 3]); }
+  const vaches = espece(V0, 24, `
+    float bas = etatA.y; if ((genre > .9 && genre < 1.1) || genre == 4.5 || genre == 3.5 || genre > 5.5) { vec3 e = vec3(0., 1.18, .74), q = transformed - e; float a = bas * 1.02 + .05 * sin(temps * 1.7 + ph) + .03 * sin(temps * 5. + ph) * bas; q = vec3(q.x, q.y * cos(a) - q.z * sin(a), q.y * sin(a) + q.z * cos(a)); q.x += .1 * sin(temps * .4 + ph) * q.z; transformed = e + q; }
+    if (genre == 5.) transformed.x += .16 * (1.17 - transformed.y) * sin(temps * 1.9 + ph * 3.);`, `
+    float ta = smoothstep(.5, .56, br(vP * vec3(2.3, 2., 2.) + vS * 40.)); if (vG < .5 || abs(vG - 2.) < .1 || abs(vG - 5.) < .1) co = mix(vC1, vC2, vP.y < .5 ? 0. : ta); else if (vG > .9 && vG < 1.1) co = vP.z > 1.42 ? vC1 : mix(vC1, vC2, step(.35, vS) * step(vP.z, 1.3) * .0);
+    if (vG > 2.9 && vG < 3.2) co = vec3(.11, .1, .09); if (vG > 3.3 && vG < 3.7) co = vec3(.72, .66, .52); if (vG > 3.9 && vG < 4.7) co = vec3(.78, .5, .44); if (vG > 5.5 && vG < 6.5) co = vC2; if (vG > 6.5) co = vec3(.03);`);
+  const ROBES = [['#efe9df', '#8a3b1e'], ['#efe9df', '#8a3b1e'], ['#efe9df', '#9a4a26'], ['#e9dfca', '#e6dac2'], ['#f0efec', '#1d1c1c'], ['#b07a48', '#a56e3e']];   // montbéliardes surtout, charolaises, pie noire, tarines
+  // Le chien. genre : 0 robe, 1 tête, 2 pattes, 5 queue, 6 oreilles, 7 truffe et yeux, 8 gueule
+  const D0 = [[cap(.125, .36, 4, 12).rotateX(Math.PI / 2).scale(.92, 1.08, 1).translate(0, .42, -.01), 0], [bou(.145, 12, 9).scale(.92, 1.08, 1).translate(0, .42, .19), 0], [cone(.085, .115, .17, 9).rotateX(.95).translate(0, .53, .31), 1], [bou(.1, 12, 9).scale(.95, .9, 1.08).translate(0, .6, .4), 1], [cone(.036, .062, .16, 8).rotateX(1.5).translate(0, .578, .53), 1], [cone(.024, .044, .12, 7).rotateX(1.5).translate(0, .537, .51), 8], [bou(.024, 7, 5).translate(0, .595, .615), 7], [cap(.028, .24, 3, 7).rotateX(-.85).translate(0, .56, -.38), 5]];
+  for (const c of [-1, 1]) { D0.push([cap(.03, .07, 3, 6).scale(1, 1, .45).rotateZ(.5 * c).translate(c * .092, .625, .37), 6], [bou(.013, 6, 5).translate(c * .044, .63, .488), 7], [bou(.075, 8, 6).scale(.7, 1.25, 1.1).translate(c * .065, .35, -.2), 0]); for (const z of [-.23, .2]) D0.push([cone(.052, .03, .34, 8).translate(c * .072, .2, z), 2], [bou(.038, 7, 5).scale(1, .6, 1.4).translate(c * .072, .022, z + .018), 2]); }
+  const chiens = espece(D0, 4, `
+    float ab = etatA.y, co2 = etatA.z; if (genre == 2.) { float s2 = sign(transformed.x) * sign(transformed.z); transformed.z += co2 * .16 * sin(temps * 15. + ph + s2 * 1.57) * (1. - transformed.y / .4); }
+    if (genre == 1. || genre >= 6.) { vec3 e = vec3(0., .46, .24), q = transformed - e; float a = -ab * .32 * max(0., sin(temps * 9. + ph)); q = vec3(q.x, q.y * cos(a) - q.z * sin(a), q.y * sin(a) + q.z * cos(a)); if (genre == 8.) q.y -= ab * .5 * max(0., sin(temps * 9. + ph)) * max(0., q.z - .16); transformed = e + q; }
+    if (genre == 5.) transformed.x += (.25 + ab * .5) * (-.24 - transformed.z) * sin(temps * 13. + ph);
+    transformed.y += ab * .05 * max(0., sin(temps * 9. + ph)) + co2 * .05 * abs(sin(temps * 15. + ph));`, `
+    if (vP.y < .3 + .1 * vS && abs(vG - 5.) > .1) co = vC2; if (abs(vG - 1.) < .1 && vP.z > .47) co = vC2; if (abs(vG - 7.) < .1) co = vec3(.03); if (abs(vG - 8.) < .1) co = vec3(.62, .25, .25);`);
+  const POILS = [['#20201f', '#e9e4da'], ['#a9713a', '#ecdcc0'], ['#6b4a2c', '#c8a67a'], ['#d8b888', '#f1e6cf'], ['#8a8c90', '#e4e2dc']];
+  const aile = (l, p) => { const g = new THREE.BufferGeometry(), t = []; for (const c of [-1, 1]) { const q = [[0, 0, p], [c * l * .5, 0, p * .75], [0, 0, -p], [c * l * .5, 0, p * .75], [c * l * .5, 0, -p * .7], [0, 0, -p], [c * l * .5, 0, p * .75], [c * l, 0, -p * .35], [c * l * .5, 0, -p * .7]]; t.push(...q.flat()); } g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(t), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(t.map((_, i) => i % 3 === 1 ? 1 : 0)), 3)); return g; };
+  // Oiseaux : etatA.y = battement (0 plane, 1 bat des ailes), etatA.z = cadence
+  const oiseaux = espece([[aile(.5, .13), 1], [bou(.07, 8, 6).scale(.85, .8, 2.6), 0], [cone(.02, .07, .2, 5).scale(1, 1, .3).rotateX(1.57).translate(0, 0, -.24), 0]], 30, `
+    if (genre == 1.) { float l = abs(transformed.x), a = etatA.y * .85 * sin(temps * etatA.z + ph) + .12 + (1. - etatA.y) * .1; transformed.y += l * a; transformed.x *= 1. - .22 * abs(a); }`, `co = vP.y < -.02 ? vC2 : vC1;`, { deux: true, sansOmbre: true });
+  const papillons = espece([[aile(.5, .42), 1], [bou(.05, 6, 5).scale(.7, .7, 7), 0]], 14, `
+    if (genre == 1.) { float l = abs(transformed.x), a = .35 + 1.05 * sin(temps * 17. + ph * 9.); transformed.y += l * sin(a); transformed.x *= cos(a); }`, `if (vG < .5) co = vec3(.06); else if (abs(vP.x) > .4) co = vC2;`, { deux: true, sansOmbre: true });
+  const AILES = [['#ffd83a', '#3a3428'], ['#ffffff', '#cfd6d8'], ['#ff8a2a', '#2a2018'], ['#5aa8f0', '#eaf4ff'], ['#ffffff', '#ff9a2a'], ['#c8452a', '#2c2430']];
+
+  const sol = (x, z) => monde.geo ? monde.solFin(x, z) : monde.hauteurSol(x, z);
+  let tListe = -1e9, troupeaux = [], meute = [], volee = [], poses = null, ronde = [], pap = [], tMeuh = 0, dernier = null; const cellules = new Map(), niches = new Map(), PAS = 330;
+  function troupeau(p, k) {   // un troupeau possible tous les 330 m, si un vrai pré borde la route
+    if (cellules.has(k)) return cellules.get(k); if (hz(k, 1) > .62 * ANIMAUX) { cellules.set(k, null); return null; }
+    for (let e = 0; e < 8; e++) {
+      const s = (k + .15 + .7 * hz(k, 2 + e)) * PAS, i = Math.floor((s % p.L) / p.pas) % p.N, j = (i + 1) % p.N, dx = p.X[j] - p.X[i], dz = p.Z[j] - p.Z[i], l = Math.hypot(dx, dz) || 1, c = hz(k, 12 + e) < .5 ? -1 : 1, d = p.demi[i] + 15 + hz(k, 22 + e) * 22, x = p.X[i] - dz / l * d * c, z = p.Z[i] + dx / l * d * c;
+      if (panneaux.dansVillage(s)) continue; const ok = monde.champ(x, z, 13); if (ok === null) return undefined; if (!ok || p.proche(x, z).d < p.demi[i] + 11) continue;
+      const g = { k, x, z, L: [] }, n = 3 + Math.floor(hz(k, 33) * 6);
+      for (let q = 0; q < n; q++) { const a = hz(k + q * 17, 34) * 6.283, r = 3 + Math.sqrt(hz(k + q * 11, 35)) * 13, vx = x + Math.cos(a) * r * 1.25, vz = z + Math.sin(a) * r, R = p.proche(vx, vz); if (R.d < p.demi[R.i] + 5 || g.L.some(o => Math.hypot(o.x - vx, o.z - vz) < 2.9) || monde.champ(vx, vz) !== true || Math.abs(sol(vx + 3, vz) - sol(vx - 3, vz)) > 2.4) continue;
+        const robe = ROBES[Math.floor(hz(k, 36) * ROBES.length)], veau = hz(k + q * 7, 37) < .16; g.L.push({ x: vx, z: vz, cap: hz(k + q * 23, 38) * 6.283, t: veau ? .62 : .95 + .12 * hz(k + q, 39), robe, ph: hz(k + q * 5, 40), lent: 14 + hz(k + q, 41) * 16 }); }
+      if (g.L.length >= 2) { cellules.set(k, g); return g; }
+    }
+    cellules.set(k, null); return null;
+  }
+  function chien(p, g) {   // un chien devant certaines maisons
+    const cle = p.L + '/' + g.k; if (niches.has(cle)) return niches.get(cle); let q = null;
+    if (hz(g.k, 50) < (panneaux.dansVillage(g.s) ? .16 : .42) * ANIMAUX) { const e = g.e + 1.5 + hz(g.k, 51) * .8, a0 = 4 + hz(g.k, 52) * 3, pt = a => [g.x + g.ux * a - g.uz * g.cote * e, g.z + g.uz * a + g.ux * g.cote * e]; if (panneaux.libre(p, ...pt(a0))) { let long = 0; while (long < 12 && panneaux.libre(p, ...pt(a0 + long + 2)) && p.proche(...pt(a0 + long + 2)).d > g.e + .7) long += 2; q = { g, e, a0, long, a: 0, v: 0, ab: 0, cap: 0, ph: hz(g.k, 53), t: .75 + .5 * hz(g.k, 54), poil: POILS[Math.floor(hz(g.k, 55) * POILS.length)], cri: 0 }; } }
+    niches.set(cle, q); return q;
+  }
+  const cacher = () => { for (const e of [vaches, chiens, oiseaux, papillons]) e.o3.count = 0; };
+  function suivre(t, dt, s, ux, uz) {
+    const p = parcours, A = avatar.position; temps.value = t / 1000 % 3600; if (!(ANIMAUX > 0) || photos.force > .5) { cacher(); return; } if (dernier !== p) { dernier = p; cellules.clear(); niches.clear(); volee = []; pap = []; ronde = []; poses = null; tListe = -1e9; }
+    const E = meteo.etat, S = meteo.etat.saison, jour = 1 - heures.nuit, sec = E.pluie < .15 && E.neige < .15 && jour > .5;
+    if (t - tListe > 900 && panneaux.pret) {
+      tListe = t; troupeaux = []; for (let k = Math.floor((s - 120) / PAS); k <= Math.floor((s + 380) / PAS); k++) { const kk = ((k % Math.ceil(p.L / PAS)) + Math.ceil(p.L / PAS)) % Math.ceil(p.L / PAS), g = troupeau(p, kk); if (g && (S !== 'hiver' || hz(kk, 60) < .55)) troupeaux.push(g); }
+      troupeaux.sort((a, b) => Math.hypot(a.x - A.x, a.z - A.z) - Math.hypot(b.x - A.x, b.z - A.z)); const L = troupeaux.flatMap(g => g.L).slice(0, 24); vaches.o3.count = L.length; vaches.L = L;
+      L.forEach((q, i) => { q.y = sol(q.x, q.z) - .03; vaches.teindre(i, ...q.robe); vaches.poser(i, q.x, q.y, q.z, q.cap, q.t); });
+      const ici = []; for (const b of monde.pave.values()) for (const g of b.groupes || []) if (Math.hypot(g.x - A.x, g.z - A.z) < 130) { const q = chien(p, g); if (q) ici.push(q); }
+      ici.sort((a, b) => Math.hypot(a.g.x - A.x, a.g.z - A.z) - Math.hypot(b.g.x - A.x, b.g.z - A.z)); meute = ici.slice(0, 4); chiens.o3.count = meute.length; meute.forEach((q, i) => chiens.teindre(i, ...q.poil));
+    }
+    (vaches.L || []).forEach((q, i) => { const c = Math.sin(t / 1000 / q.lent * 6.283 + q.ph * 6.283), pres = Math.hypot(q.x - A.x, q.z - A.z) < 26; q.bas = (q.bas ?? 1) + ((pres ? .05 : c > -.55 ? 1 : .1) - (q.bas ?? 1)) * Math.min(1, dt * 1.2); vaches.etat(i, q.ph, q.bas, 0); });   // elles broutent, et lèvent la tête quand tu passes
+    if (troupeaux.length && (tMeuh -= dt) < 0) { const g = troupeaux[0], d = Math.hypot(g.x - A.x, g.z - A.z); if (d < 95) { tMeuh = 11 + Math.random() * 24; son.animal('vache', borne(1.15 - d / 100, .12, .9), cote3(g, A, ux, uz)); } }
+    meute.forEach((q, i) => {
+      const g = q.g, x0 = g.x + g.ux * (q.a0 + q.a) - g.uz * g.cote * q.e, z0 = g.z + g.uz * (q.a0 + q.a) + g.ux * g.cote * q.e, dx = A.x - x0, dz = A.z - z0, d = Math.hypot(dx, dz), sens = ux * g.ux + uz * g.uz, long = (A.x - g.x) * g.ux + (A.z - g.z) * g.uz - q.a0;
+      const but = d < 16 && etat.vitesse > .8 ? borne(long + sens * 2, 0, q.long) : d > 45 ? 0 : q.a, v = borne((but - q.a) * 3, -5.5, 5.5); q.v += (v - q.v) * Math.min(1, dt * 6); q.a += q.v * dt; q.ab += ((d < 34 && Math.sin(t / 1000 * 1.15 + q.ph * 6) > -.55 ? 1 : 0) - q.ab) * Math.min(1, dt * 5);
+      const court = Math.abs(q.v) > .6, cible = court ? Math.atan2(g.ux * Math.sign(q.v), g.uz * Math.sign(q.v)) : d < 45 ? Math.atan2(dx, dz) : Math.atan2(g.ux, g.uz) + 1.2, e = cible - q.cap; q.cap += Math.atan2(Math.sin(e), Math.cos(e)) * Math.min(1, dt * 8);
+      const k = p.proche(x0, z0).i; chiens.poser(i, x0, (Math.abs(p.Y[k] - g.y) < 3 ? p.Y[k] : g.y) - .06, z0, q.cap, q.t); chiens.etat(i, q.ph, q.ab, Math.min(1, Math.abs(q.v) / 3));
+      if (d < 34 && t > q.cri) { q.cri = t + 3200 + Math.random() * 3000; son.animal('chien', borne(1.2 - d / 36, .25, 1), cote3({ x: x0, z: z0 }, A, ux, uz), 1.28 - .4 * (q.t - .75)); }
+    });
+    // Oiseaux : une volée qui traverse, une buse qui tourne, et des moineaux qui s'envolent devant toi
+    let n = 0; if (sec) {
+      const cx = A.x + ux * 60, cz = A.z + uz * 60; if (!volee.length || Math.hypot(volee[0].x - A.x, volee[0].z - A.z) > 260) { const a = Math.random() * 6.283, nb = 7 + Math.floor(Math.random() * 7), v = 9 + Math.random() * 4, bx = cx + Math.cos(a) * 170, bz = cz + Math.sin(a) * 170, h = A.y + 13 + Math.random() * 16, c = Math.atan2(cx - bx, cz - bz) + (Math.random() - .5) * .5; volee = Array.from({ length: nb }, (_, i) => ({ x: bx + (Math.random() - .5) * 13, z: bz + (Math.random() - .5) * 13, y: h + Math.random() * 4, c, v, ph: Math.random(), k: Math.random() })); }
+      for (const q of volee) { q.c += Math.sin(t / 2600 + 1) * .0022; q.x += Math.sin(q.c) * q.v * dt; q.z += Math.cos(q.c) * q.v * dt; const w2 = Math.sin(t / 900 + q.k * 6.28); oiseaux.teindre(n, '#2b2a2c', '#4a4644'); oiseaux.etat(n, q.ph, w2 > -.5 ? 1 : .1, 15); oiseaux.poser(n++, q.x, q.y + w2 * .5, q.z, q.c + w2 * .08, .95); }
+      if (!ronde.length || Math.hypot(ronde[0].x - A.x, ronde[0].z - A.z) > 330) ronde = [0, 1].slice(0, 1 + (Math.random() < .4)).map(i => ({ x: A.x + ux * 170 + (Math.random() - .5) * 160, z: A.z + uz * 170 + (Math.random() - .5) * 160, y: A.y + 42 + i * 9, r: 24 + i * 10, ph: Math.random() }));
+      for (const q of ronde) { const a = t / 1000 * 8 / q.r + q.ph * 6; oiseaux.teindre(n, '#5a4330', '#b79a78'); oiseaux.etat(n, q.ph, Math.sin(t / 3100 + q.ph * 9) > .85 ? .7 : 0, 7); oiseaux.poser(n++, q.x + Math.cos(a) * q.r, q.y + Math.sin(a * .7) * 2, q.z + Math.sin(a) * q.r, -a, 2.5, .32); }
+      if (!poses || (poses.vol && t - poses.vol > 5000) || poses.s < s - 15) { if (!poses || t > poses.apres) { const so = s + 70 + Math.random() * 60, Q = p.point(so, V(0, 0, 0)), Q2 = p.point(so + 2, V(0, 0, 0)), l = Math.hypot(Q2.x - Q.x, Q2.z - Q.z) || 1, c = Math.random() < .5 ? -1 : 1, e = p.demi[Math.floor((so % p.L) / p.pas) % p.N] + .5; poses = { s: so, vol: 0, apres: t + 25000 + Math.random() * 30000, L: Array.from({ length: 4 + Math.floor(Math.random() * 4) }, () => { const a = (Math.random() - .5) * 4, o = e + Math.random() * 1.6; return { x: Q.x + (Q2.x - Q.x) / l * a - (Q2.z - Q.z) / l * o * c, z: Q.z + (Q2.z - Q.z) / l * a + (Q2.x - Q.x) / l * o * c, y: Q.y + .02, c: Math.random() * 6.28, d: Math.random() * .5, ph: Math.random(), f: Math.atan2((Q2.x - Q.x) - (Q2.z - Q.z) * c * 1.3, (Q2.z - Q.z) + (Q2.x - Q.x) * c * 1.3) + (Math.random() - .5) * .7 }; }) }; } }
+      if (poses) { if (!poses.vol && poses.s - s < 15) poses.vol = t; for (const q of poses.L) { const v = poses.vol ? Math.max(0, (t - poses.vol) / 1000 - q.d) : 0; if (poses.vol && v > 4.5) continue; oiseaux.teindre(n, '#7a5a3c', '#c9b79c'); oiseaux.etat(n, q.ph, v > 0 ? 1 : 0, 34); const saute = v > 0 ? 0 : Math.max(0, Math.sin(t / 240 + q.ph * 30) - .8) * .25; oiseaux.poser(n++, q.x + Math.sin(q.f) * v * 7, q.y + .06 + saute + (v ? 2.1 * v + .5 * v * v : 0), q.z + Math.cos(q.f) * v * 7, v > 0 ? q.f : q.c, v > 0 ? .42 : .3); } }
+    } oiseaux.o3.count = n;
+    // Papillons : aux beaux jours seulement
+    let m = 0; if (sec && E.vent < 9 && S !== 'hiver') { const nb = S === 'automne' ? 5 : 14; while (pap.length < nb) pap.push({ d: 1e9, ph: Math.random(), aile: AILES[Math.floor(Math.random() * AILES.length)] });
+      for (const q of pap.slice(0, nb)) { const dx = (q.x ?? 1e9) - A.x, dz = (q.z ?? 1e9) - A.z; if (dx * ux + dz * uz < -7 || Math.hypot(dx, dz) > 45) { const so = s + (q.x === undefined ? 2 + Math.random() * 30 : 14 + Math.random() * 24), Q = p.point(so, V(0, 0, 0)), Q2 = p.point(so + 2, V(0, 0, 0)), l = Math.hypot(Q2.x - Q.x, Q2.z - Q.z) || 1, c = Math.random() < .5 ? -1 : 1, e = 1.2 + Math.random() * 4.5; q.x = Q.x - (Q2.z - Q.z) / l * e * c; q.z = Q.z + (Q2.x - Q.x) / l * e * c; q.y = Q.y + .5 + Math.random() * 1.1; q.c = Math.random() * 6.28; }
+        q.c += (Math.sin(t / 310 + q.ph * 50) + Math.sin(t / 170 + q.ph * 90)) * dt * 2.6; q.x += Math.sin(q.c) * 1.1 * dt; q.z += Math.cos(q.c) * 1.1 * dt; papillons.teindre(m, ...q.aile); papillons.etat(m, q.ph, 0, 0); papillons.poser(m++, q.x, q.y + .22 * Math.sin(t / 260 + q.ph * 40), q.z, q.c, .15, .2); } }
+    papillons.o3.count = m;
+  }
+  const cote3 = (o, A, ux, uz) => { const dx = o.x - A.x, dz = o.z - A.z, d = Math.hypot(dx, dz) || 1; return borne((dx * -uz + dz * ux) / d, -1, 1) * .8; };
+  return { suivre, vaches, chiens, oiseaux, papillons, get troupeaux() { return troupeaux; }, get meute() { return meute; }, get poses() { return poses; }, cellules, niches };
+})();
+
 /* =====================================================================
    7. ARCHE LUMINEUSE (changement de bloc)
    ===================================================================== */
@@ -2382,22 +2509,23 @@ const toileArche = document.createElement('canvas'); toileArche.width = 512; toi
 const texArche = new THREE.CanvasTexture(toileArche); texArche.colorSpace = THREE.SRGBColorSpace;
 // le panneau est tourné vers le cycliste qui arrive (-z)
 arche.add(new THREE.Mesh(new THREE.PlaneGeometry(5, 1.72).rotateY(Math.PI).translate(0, 4.2, -.2), new THREE.MeshBasicMaterial({ map: texArche, transparent: true, fog: false })));
-let posArche = 0;
-function montrerArche(watts, nom, couleur) {
+let posArche = 0, annoncee = null;   // annoncee : bloc suivant affiché sur l'arche tant qu'elle n'est pas franchie
+function peindreArche(watts, nom, couleur) {
   const x = toileArche.getContext('2d'); x.clearRect(0, 0, 512, 176); x.fillStyle = 'rgba(12,30,40,.92)'; x.beginPath(); x.roundRect(4, 4, 504, 168, 26); x.fill();
   x.textAlign = 'center'; x.fillStyle = couleur; x.font = '700 96px "Roboto Condensed", "Arial Narrow", sans-serif'; x.fillText(watts, 256, 96);
   x.fillStyle = '#fff'; x.font = '500 40px Roboto, sans-serif'; x.fillText(nom, 256, 150, 480); texArche.needsUpdate = true;
   const lueur = couleur === '#9fb0b6' ? '#5fe6ff' : couleur;   // le gris n'éclaire pas : cyan pour les blocs faciles
   matArche.color.set(lueur); matHalo.color.set(lueur);
-  posArche = etat.metres + 45;
-  const a = parcours.point(posArche, V(0, 0, 0)), b = parcours.point(posArche + 2, V(0, 0, 0));
+}
+function poserArche(m) {
+  posArche = m; const a = parcours.point(posArche, V(0, 0, 0)), b = parcours.point(posArche + 2, V(0, 0, 0));
   arche.position.copy(a); arche.rotation.set(0, Math.atan2(b.x - a.x, b.z - a.z), 0); arche.visible = true;
 }
 
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v22';
+const VERSION = 'v23';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -2570,14 +2698,26 @@ function chargerSeance(prog) {
 }
 const repere = document.createElement('i');
 
-function entrerBloc() { marquerTour(); son.depart(SEANCE[w.bloc]); const b = SEANCE[w.bloc], c = cibleBloc(b, w.ecoule); viserPuissance(c); if (parcours) montrerArche(c === null ? 'Libre' : c + ' W', b.nom, c === null ? '#5fe6ff' : couleurZone(niveau(b) * w.intensite / 100)); }
+// L'arche marque l'instant du changement : le cycliste passe dessous pile quand le nouveau bloc commence
+const DELAI_ARCHE = 9;             // l'arche apparaît tant de secondes avant le changement
+function peindreBloc(i, ecoule = 0) { const b = SEANCE[i], c = cibleBloc(b, ecoule); peindreArche(c === null ? 'Libre' : c + ' W', b.nom, c === null ? '#5fe6ff' : couleurZone(niveau(b) * w.intensite / 100)); }
+function suivreArche(s) {
+  let reste = 1e9; const lire = () => { reste = SEANCE[w.bloc].duree - w.ecoule - (performance.now() - w.dernier) / 1000; };
+  if (w.phase === 'marche') { lire(); if (reste <= 0) { avancerSeance(); lire(); } }   // changement à l'image près
+  if (w.phase === 'marche' && w.bloc + 1 < SEANCE.length && reste < DELAI_ARCHE && etat.vitesse > 1 && (annoncee || !arche.visible)) {
+    const cle = w.bloc + 1 + '/' + cibleBloc(SEANCE[w.bloc + 1]); if (annoncee !== cle) { annoncee = cle; peindreBloc(w.bloc + 1); }
+    poserArche(s + etat.vitesse * reste);   // l'endroit où il sera à cet instant, recalculé si l'allure change
+  } else if (annoncee) { annoncee = null; arche.visible = false; }
+  if (arche.visible) { matHalo.opacity = .3 + .14 * Math.sin(performance.now() / 170); if (s > posArche + 12) arche.visible = false; }
+}
+function entrerBloc() { marquerTour(); son.depart(SEANCE[w.bloc]); const b = SEANCE[w.bloc], c = cibleBloc(b, w.ecoule); viserPuissance(c); if (!parcours) return; if (annoncee && w.ecoule < 1.5 && arche.visible) annoncee = null; else { annoncee = null; peindreBloc(w.bloc, w.ecoule); poserArche(etat.metres + 1.5); } }
 function blocSuivant(reste = 0) {
   if (w.bloc + 1 >= SEANCE.length) { w.total -= reste; terminer(); return false; }
   w.bloc++; w.ecoule = reste; entrerBloc(); return true;
 }
 function terminer() {
   marquerTour();   w.phase = 'fini'; w.bloc = SEANCE.length - 1; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran(); son.fin();
-  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
+  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ...(poids ? [['Rapport poids', enWkg(w.total ? w.joules / w.total : 0)]] : []), ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
   $('bilanChiffres').innerHTML = lignes.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bilan').hidden = false; dessinerCoeur($('bilanCoeur'), sortie?.points || []); majSeance(); garderSortie();
 }
 function avancerSeance() {   // basé sur l'heure réelle : reste juste même si l'affichage ralentit
@@ -2591,13 +2731,52 @@ function majSeance() {
   $('cible').textContent = w.phase === 'fini' ? '-- W' : b.ftp === null ? 'Libre' : cibleActuelle() + ' W'; $('chrono').textContent = w.phase === 'fini' ? '0:00' : programme.id === 'libre' ? mmss(Math.floor(w.total)) : mmss(b.duree - w.ecoule);
   $('nomBloc').textContent = { pret: 'Prêt : ' + b.nom.toLowerCase(), marche: b.nom, pause: 'En pause', fini: 'Séance terminée' }[w.phase];
   const passe = SEANCE.slice(0, w.bloc).reduce((x, y) => x + y.duree, 0) + w.ecoule;
-  $('blocSuivant').textContent = w.phase === 'fini' ? '' : programme.id === 'libre' ? 'La résistance suit la pente' : (s ? `Ensuite ${s.ftp === null ? 'libre' : cibleBloc(s) + ' W'}` : 'Dernier bloc') + `, reste ${mmss(DUREE - passe)}`;
+  $('blocSuivant').textContent = w.phase === 'fini' ? '' : programme.id === 'libre' ? 'La résistance suit la pente' : (s ? `Ensuite ${s.ftp === null ? 'libre' : cibleBloc(s) + ' W'}` : 'Dernier bloc');
   $('demarrer').textContent = { pret: 'Démarrer', marche: 'Pause', pause: 'Reprendre', fini: 'Recommencer' }[w.phase];
   $('passer').disabled = !(w.phase === 'marche' || pause); $('passer').textContent = s ? 'Passer le bloc' : 'Terminer'; $('vIntensite').textContent = w.intensite + ' %';
-  barres.forEach((d, i) => d.classList.toggle('actif', i === w.bloc)); repere.style.left = passe / DUREE * 100 + '%';
+  barres.forEach((d, i) => d.classList.toggle('actif', i === w.bloc)); repere.style.left = passe / DUREE * 100 + '%'; majListe(passe);
 }
+// --- Données affichées façon Zwift
+const cumul = { duree: 0, montee: 0, travail: 0 };
+function compteurs(watts, pente, dt) {
+  if (!etat.parcouru) cumul.duree = cumul.montee = cumul.travail = 0;
+  if (etat.vitesse < .3 && watts < 5) return; cumul.duree += dt; cumul.travail += watts * dt; cumul.montee += Math.max(0, pente) * etat.vitesse * dt;
+}
+const LARGEURS = [.6, .16, .14, .15, .14, .21], ZONE = i => couleurZone(LARGEURS.slice(0, i).reduce((x, y) => x + y, 0) + .01);
+$('zones').append(...LARGEURS.map((l, i) => { const d = document.createElement('i'); d.style.cssText = `flex:${i ? l : .4} 0 0;background:${ZONE(i)}`; return d; }), document.createElement('b'));
+function placeZone(p) { let x = 0, y = 0, tot = LARGEURS.reduce((a, b) => a + b, 0) - .2; for (let i = 0; i < 6; i++) { const l = LARGEURS[i], v = i ? l : .4; if (p < y + l) return (x + (p - y) / l * v) / tot; y += l; x += v; } return 1; }
+const hms = t => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+function majEcran(effort, pente) {
+  const p = effort.watts / w.ftp, c = couleurZone(p), tour = etat.metres % parcours.L;
+  $('vMontee').textContent = Math.round(cumul.montee); $('vDuree').textContent = hms(cumul.duree); $('vMoyenne').textContent = cumul.duree > 1 ? Math.round(cumul.travail / cumul.duree) : 0;
+  document.querySelector('.eclairZone').style.color = c; $('zones').lastChild.style.left = placeZone(p) * 100 + '%'; $('avance').firstChild.style.width = tour / parcours.L * 100 + '%';
+  $('vPente').textContent = Math.round(pente * 100) + ' %'; $('vPente').style.color = pente > .09 ? '#ff5a4d' : pente > .06 ? '#ff9a4a' : pente > .03 ? '#ffd23f' : '#fff';
+  $('nomRoute').textContent = parcoursCharge?.titre || 'Parcours'; $('resteRoute').textContent = virgule((parcours.L - tour) / 1000) + ' km';
+  for (const o of document.querySelectorAll('[data-v]')) { const t = $(o.dataset.v).textContent; if (o.textContent !== t) o.textContent = t; }
+}
+let cleListe = '';
+const dureeTexte = t => t < 60 ? `${t} s` : t % 60 ? mmss(t) : `${t / 60} min`;
+function majListe(passe) {
+  const b = SEANCE[w.bloc], cle = [programme.id, SEANCE.length, w.ftp, w.intensite].join('/'), L = $('listeBlocs'); document.body.classList.toggle('atelier', programme.id !== 'libre');
+  if (cle !== cleListe || L.children.length !== SEANCE.length) { cleListe = cle; L.replaceChildren(...SEANCE.map((q, i) => { const d = document.createElement('div'), t = document.createElement('span'), v = document.createElement('span'), a = cibleBloc(q), z = q.fin == null ? null : cibleBloc(q, q.duree); d.style.background = q.ftp === null ? '#8fc6d8' : couleurZone((niveau(q) + niveau(q, q.duree)) / 2 * w.intensite / 100); t.textContent = dureeTexte(q.duree); v.textContent = a === null ? 'libre' : z === null ? a + ' W' : `${a} → ${z} W`; d.append(t, v); return d; })); }
+  [...L.children].forEach((d, i) => { d.classList.toggle('actif', i === w.bloc); d.classList.toggle('fait', i < w.bloc); }); const a = L.children[w.bloc]; if (a) L.scrollTop = a.offsetTop - L.offsetTop - 60;
+  $('titreSeance').textContent = programme.nom; $('resteSeance').textContent = `Reste ${mmss(DUREE - passe)}`; $('dureeBloc').textContent = 'pendant ' + dureeTexte(b.duree); $('jauge').firstChild.style.width = borne(w.ecoule / b.duree, 0, 1) * 100 + '%'; $('carteBloc').style.background = b.ftp === null ? '#8fc6d8' : couleurZone(niveau(b, w.ecoule) * w.intensite / 100);
+}
+$('bOptions').onclick = () => { const o = $('appareils'); o.hidden = !o.hidden; $('bOptions').setAttribute('aria-expanded', String(!o.hidden)); };
+$('vue3d').addEventListener('pointerdown', () => { $('appareils').hidden = true; $('bOptions').setAttribute('aria-expanded', 'false'); });
 function recalculerCible() { if (w.phase === 'marche') viserPuissance(cibleActuelle()); majSeance(); }
-function changerFtp(v) { w.ftp = borne(Math.round(v) || 200, 50, 500); $('ftp').value = w.ftp; $('ftp2').textContent = w.ftp + ' W'; memoire.ecrire('ftp', w.ftp); recalculerCible(); }
+function changerFtp(v) { w.ftp = borne(Math.round(v) || 200, 50, 500); $('ftp').value = w.ftp; $('ftp2').textContent = w.ftp + ' W'; memoire.ecrire('ftp', w.ftp); majWkg(); recalculerCible(); }
+// Poids du cycliste : sert aux W/kg et à la vitesse (plus lent en côte quand on est plus lourd)
+let poids = parseFloat(memoire.lire('poids', '')) || null;
+const enWkg = (watts, kg = poids) => kg ? (watts / kg).toFixed(1).replace('.', ',') + ' W/kg' : '';
+function majWkg() { $('poids').value = poids ? String(poids).replace('.', ',') : ''; $('ftpWkg').textContent = poids ? enWkg(w.ftp) : ''; }
+function changerPoids(v) {
+  if (!(v >= 30 && v <= 200)) { if (v === v) message('Indique un poids entre 30 et 200 kg.'); majWkg(); return; }
+  poids = Math.round(v * 10) / 10; memoire.ecrire('poids', poids); if (sortie) sortie.poids = poids; majWkg();
+}
+$('poids').onchange = e => changerPoids(parseFloat(e.target.value.replace(',', '.')));
+$('poids').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('poidsMoins').onclick = () => changerPoids((poids || POIDS_CYCLISTE + 1) - 1); $('poidsPlus').onclick = () => changerPoids((poids || POIDS_CYCLISTE - 1) + 1);
 
 $('demarrer').onclick = () => {
   avancerSeance();
@@ -2661,7 +2840,7 @@ function dessinerPosition(pos, pente) {
   c.x.clearRect(0, 0, c.l, c.h); c.x.drawImage(c.fond, 0, 0, c.l, c.h); c.x.beginPath(); c.x.arc(c.X(pos.x), c.Y(pos.z), 7, 0, 7); c.x.fillStyle = '#ff7a2f'; c.x.fill(); c.x.lineWidth = 2.5; c.x.strokeStyle = '#fff'; c.x.stroke();
   const a = (etat.metres % parcours.L) / parcours.L * q.l, y = q.Y(pos.y);
   q.x.clearRect(0, 0, q.l, q.h); q.x.drawImage(q.fond, 0, 0, q.l, q.h); q.x.fillStyle = '#fff'; q.x.fillRect(a - 1, y, 2, q.h - 6 - y); q.x.beginPath(); q.x.arc(a, y, 6, 0, 7); q.x.fillStyle = '#ff7a2f'; q.x.fill(); q.x.lineWidth = 2.5; q.x.strokeStyle = '#fff'; q.x.stroke();
-  q.x.fillStyle = '#f5f3ea'; q.x.font = '700 14px Roboto, sans-serif'; q.x.textAlign = 'left'; q.x.fillText(`${Math.round(pos.y)} m, pente ${virgule(pente * 100)} %`, 4, 14);
+  q.x.fillStyle = '#f5f3ea'; q.x.font = '700 14px Roboto, sans-serif'; q.x.textAlign = 'left'; q.x.fillText(`${Math.round(pos.y)} m`, 4, 14);
 }
 
 /* =====================================================================
@@ -2991,7 +3170,7 @@ $('fichierSeance').onchange = async e => {
    Pause automatique quand tu ne pédales plus. Sauvegarde toutes les 20 s.
    --------------------------------------------------------------------- */
 let sortie = null;
-function nouvelleSortie() { garderSortie(); sortie = { id: 0, parcours: parcoursCharge?.titre || 'Parcours', seance: programme.nom, ftp: w.ftp, points: [], tours: [], simu: 0 }; }
+function nouvelleSortie() { garderSortie(); sortie = { id: 0, parcours: parcoursCharge?.titre || 'Parcours', seance: programme.nom, ftp: w.ftp, poids, points: [], tours: [], simu: 0 }; }
 function marquerTour() { if (sortie?.points.length) { const t = sortie.points.at(-1)[0]; if (sortie.tours.at(-1) !== t) sortie.tours.push(t); } }
 function enregistrer() {
   if (!sortie || !parcours || !$('accueil').hidden) return;
@@ -3075,7 +3254,7 @@ async function afficherSorties() {
   await garderSortie(); let l = await archives.tout().catch(() => []); if (sortie?.points.length >= 10 && !l.some(q => q.id === sortie.id)) l.push(sortie); l.sort((a, b) => b.id - a.id);
   $('listeSorties').replaceChildren(...(l.length ? l.map(so => {
     const c = chiffrer(so.points), h = Math.floor(c.actif / 3600), dur = h ? `${h} h ${String(Math.floor(c.actif % 3600 / 60)).padStart(2, '0')}` : `${Math.max(1, Math.round(c.actif / 60))} min`, titre = `${so.parcours}, ${so.seance}`, b = el('button', { className: 'fit', textContent: 'Fichier Garmin' }); b.onclick = () => telechargerFit(so);
-    return el('div', { className: 'sortie' }, el('span', {}, el('b', { textContent: titre }), el('small', { textContent: `${quand(so).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. ${dur}, ${virgule(c.dist / 1000)} km, ${Math.round(c.watts.moy)} W${c.bpm ? `, ${Math.round(c.bpm.moy)} bpm` : ''}${so.simu > so.points.length / 2 ? ' (simulation)' : ''}` })), b,
+    return el('div', { className: 'sortie' }, el('span', {}, el('b', { textContent: titre }), el('small', { textContent: `${quand(so).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}. ${dur}, ${virgule(c.dist / 1000)} km, ${Math.round(c.watts.moy)} W${so.poids ? ` (${enWkg(c.watts.moy, so.poids)})` : ''}${c.bpm ? `, ${Math.round(c.bpm.moy)} bpm` : ''}${so.simu > so.points.length / 2 ? ' (simulation)' : ''}` })), b,
       boutonSupprimer(titre, async () => { if (sortie?.id === so.id) sortie = null; await archives.effacer(so.id).catch(() => {}); afficherSorties(); }), ...(c.bpm ? [Object.assign(el('canvas', { className: 'coeur' }), { points: so.points })] : []));
   }) : [el('p', { textContent: 'Aucune sortie pour le moment. Elles s’enregistrent toutes seules dès que tu pédales.' })]));
   for (const c of $('listeSorties').querySelectorAll('canvas')) dessinerCoeur(c, c.points);
@@ -3167,12 +3346,12 @@ const appareil = (() => {
 /* =====================================================================
    13. BOUCLE D'ANIMATION
    ===================================================================== */
-function redimensionner() { rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (innerHeight < 640 ? .13 : .09), innerWidth, innerHeight);   // remonte le cycliste au-dessus des panneaux
+function redimensionner() { rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .03, innerWidth, innerHeight);   // remonte le cycliste au-dessus des panneaux
   dessinerFonds(); }
 addEventListener('resize', redimensionner);
 
 function calculerVitesse(watts, pente, dt) {   // physique du vélo : pente, roulement, air
-  const m = POIDS_CYCLISTE + POIDS_VELO, a = Math.atan(borne(pente, -.16, .16)); let v = etat.vitesse;
+  const m = (poids || POIDS_CYCLISTE) + POIDS_VELO, a = Math.atan(borne(pente, -.16, .16)); let v = etat.vitesse;
   if (watts < 5 && v < .3) return 0;
   const force = watts * .97 / Math.max(v, 1.5) - m * 9.81 * (Math.sin(a) + .0045 * Math.cos(a)) - .5 * 1.16 * .33 * (v + meteo.face) * Math.abs(v + meteo.face);
   return borne(v + force / m * dt, 0, 20);
@@ -3184,7 +3363,7 @@ function image(t) {
   const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours || !$('accueil').hidden) return;
   if (aAlleger) { aAlleger = false; rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); }
   const effort = lireEffort(), pente = parcours.pente[Math.floor((etat.metres % parcours.L) / parcours.pas) % parcours.N];
-  etat.vitesse = calculerVitesse(effort.watts, pente, dt); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt;
+  etat.vitesse = calculerVitesse(effort.watts, pente, dt); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt; compteurs(effort.watts, pente, dt);
   if (!departFait && photos.active) {   // au lancement, on démarre là où commencent les photos
     const d = photos.prochaine(etat.metres - 6.2, 2000);
     if (etat.parcouru > 5 || d === null || (d !== undefined && d < 25)) departFait = true;
@@ -3212,7 +3391,7 @@ photos.avancer(etat.metres - 6.2, dt);
   vuesCam.placer(dt, t, s, dx / l, dz / l, enPhoto);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); spectateurs.suivre(t, s); son.suivre(t, dt, cad, s);
+  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); spectateurs.suivre(t, s); try { animaux.suivre(t, dt, s, dx / l, dz / l); } catch (e) { if (!animaux.panne) { animaux.panne = true; console.warn('Animaux :', e.message); } } son.suivre(t, dt, cad, s);
   const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   const ombres = !enPhoto && qualite.niveau < 2;
@@ -3222,7 +3401,7 @@ photos.avancer(etat.metres - 6.2, dt);
   ombre.material.opacity = ombres && monde.geo ? .45 : 1;
   vent.value = t / 600;
   panneaux.suivre(parcours, s);
-  if (arche.visible) { matHalo.opacity = .3 + .14 * Math.sin(t / 170); if (s > posArche + 12) arche.visible = false; }
+  suivreArche(s);
   texVagues.offset.set(t / 90000, t / 60000);
   appareil.cadrer();
   if (photos.force <= 0) { camera.layers.enableAll(); rendu.render(scene, camera); }
@@ -3237,10 +3416,10 @@ photos.avancer(etat.metres - 6.2, dt);
   if (t - tHud > 200) {
     tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
     simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente);
-    $('vWatts').textContent = Math.round(effort.watts); $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
-    $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); $('vDistance').textContent = virgule(etat.parcouru / 1000);
+    $('vWatts').textContent = Math.round(effort.watts); $('vWkg').textContent = poids ? virgule(effort.watts / poids) : '--'; $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
+    $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); majEcran(effort, pente); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     if (t - tCoeur > 1000) { tCoeur = t; dessinerCoeur($('coeur'), sortie?.points || []); }
-    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif';
+    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif'; document.body.classList.toggle('capteur', !simu);
   }
   // Si la tablette peine, on baisse un peu la finesse de l'image
   images++;
@@ -3254,7 +3433,7 @@ photos.avancer(etat.metres - 6.2, dt);
    ===================================================================== */
 changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); son.compter(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { animaux, heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
