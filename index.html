@@ -154,6 +154,13 @@
   .carte canvas { width: 64px; height: 56px; display: block; }
   .mini { display: flex; align-items: flex-end; gap: 1px; height: 38px; } .mini i { border-radius: 1px 1px 0 0; min-width: 1px; }
   .suppr { min-height: 44px; width: 44px; padding: 0; font-size: 20px; background: transparent; border: 0; color: var(--doux); }
+  .outils { display: flex; } .outils .suppr { width: 42px; }
+  #renommer { justify-content: flex-start; padding-top: 9vh; z-index: 11; } #nouveauNom { width: min(520px, 80vw); min-height: 56px; font: inherit; font-size: 20px; text-align: center; color: var(--texte); background: #18323f; border: 1px solid var(--accent); border-radius: 10px; padding: 0 14px; }
+  #deplacer { left: 50%; transform: translateX(-50%); bottom: 96px; width: min(700px, calc(100vw - 20px)); padding: 10px 14px 12px; background: rgba(12, 30, 40, .94); z-index: 6; display: grid; gap: 8px; } #deplacer[hidden] { display: none; }
+  #deplacer .rangee { display: flex; gap: 8px; align-items: center; } #deplacer button { min-height: 48px; padding: 0 12px; font-size: 15px; white-space: nowrap; flex: none; } #depOu { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; line-height: 1.25; user-select: text; -webkit-user-select: text; } #depOu b { display: block; font-size: 20px; }
+  #depCurseur { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent); touch-action: none; } #depLieu { flex: 1; min-width: 0; } #depLieu, #depKm { min-height: 48px; font: inherit; font-size: 16px; color: var(--texte); background: #21404e; border: 1px solid var(--trait); border-radius: 10px; padding: 0 10px; } #depKm { width: 92px; text-align: center; }
+  #ecart { right: 10px; top: 320px; width: 280px; padding: 6px 12px 7px; display: flex; justify-content: space-between; align-items: center; gap: 8px; } #ecart[hidden] { display: none; }
+  #ecTitre { font-size: 16px; font-weight: 700; display: block; line-height: 1.15; } #ecMetres { font-size: 13px; font-weight: 500; color: var(--doux); } #ecTemps { font-size: 34px; line-height: 1; white-space: nowrap; }
   .ligne { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
   .ligne > .carte:only-child { grid-column: 1 / -1; }
   #filtres { display: flex; gap: 6px; overflow-x: auto; padding: 0 3px 8px; flex: none; touch-action: pan-x; }
@@ -216,6 +223,8 @@
   <button id="bSaison" aria-label="Changer de saison"></button>
   <button id="bMeteo" aria-label="Changer la météo"></button>
   <button id="vue">Vue</button>
+  <button id="bDeplacer">Aller à un endroit</button>
+  <button id="bReference" aria-label="Afficher ou cacher mon avatar de référence">Référence</button>
   <button id="bSon" aria-label="Changer le son"></button>
   <button id="bHeure" aria-label="Changer l'heure du jour">12:00</button>
   <div class="rang">
@@ -227,6 +236,7 @@
 
 <section class="panneau" id="carte" aria-label="Mini-carte"><canvas></canvas><div id="vPente" class="num">0 %</div></section>
 <section class="panneau" id="route"><span id="nomRoute"></span><span id="resteRoute"></span></section>
+<section class="panneau" id="ecart" aria-label="Avance ou retard sur ma référence" hidden><div><span id="ecTitre"></span><span id="ecMetres"></span></div><b class="num" id="ecTemps"></b></section>
 <div id="credits" hidden>Photos, bâtiments, forêts © IGN. Relief : Tilezen Jörð</div>
 <section class="panneau" id="profil" aria-label="Profil d'altitude : touche pour te déplacer sur la boucle"><canvas></canvas></section>
 
@@ -238,6 +248,12 @@
   <label for="curseur">Simulation Watts<br><span id="infoSimu" style="color:var(--doux)">0 à 400 W</span></label>
   <input type="range" id="curseur" min="0" max="400" step="5" value="0">
   <output class="num" id="vSimu">0 W</output>
+</section>
+
+<section class="panneau" id="deplacer" aria-label="Aller à un endroit du parcours" hidden>
+  <div class="rangee"><div id="depOu"></div><button id="depCopier" style="background:var(--accent);color:#1d2a10">Copier ma position</button><button id="depFermer">Fermer</button></div>
+  <div class="rangee"><button data-saut="-1000">- 1 km</button><button data-saut="-100">- 100 m</button><input type="range" id="depCurseur" min="0" max="1000" step="1" aria-label="Position sur le parcours"><button data-saut="100">+ 100 m</button><button data-saut="1000">+ 1 km</button></div>
+  <div class="rangee"><select id="depLieu" aria-label="Aller à un village"></select><label for="depKm">ou au km</label><input id="depKm" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" placeholder="12,5"><button id="depAller">Y aller</button></div>
 </section>
 
 <section class="panneau" id="commandes" aria-label="Commandes">
@@ -285,6 +301,10 @@
 <div class="plein" id="finDemande" hidden>
   <h2>Arrêter cette sortie ?</h2><p>Elle sera gardée dans « Mes sorties ».</p>
   <div style="display:flex;gap:12px"><button id="finOui" style="background:#a8323a;color:#fff">Arrêter</button><button id="finNon" style="background:#21404e;color:var(--texte)">Continuer à rouler</button></div>
+</div>
+<div class="plein" id="renommer" hidden>
+  <h2>Renommer ce parcours</h2><input id="nouveauNom" type="text" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Nouveau nom du parcours">
+  <div style="display:flex;gap:12px"><button id="nomOui" style="background:var(--accent);color:#1d2a10">Enregistrer</button><button id="nomNon" style="background:#21404e;color:var(--texte)">Annuler</button></div>
 </div>
 <div class="plein" id="adieu" hidden style="z-index:80"><h2>À bientôt !</h2><p>Tout est enregistré et les capteurs sont déconnectés.<br>Tu peux quitter avec le bouton d’accueil de la tablette.</p><button id="revenir">Revenir au simulateur</button></div>
 <div class="plein" id="bilan" hidden>
@@ -417,7 +437,7 @@ function lireGpx(texte) {
   if (pts.length < 2) pts = [...xml.getElementsByTagNameNS('*', 'rtept')];
   const liste = pts.map(p => ({
     lat: parseFloat(p.getAttribute('lat')), lon: parseFloat(p.getAttribute('lon')),
-    alt: parseFloat(p.getElementsByTagNameNS('*', 'ele')[0]?.textContent),
+    alt: parseFloat(p.getElementsByTagNameNS('*', 'ele')[0]?.textContent), t: Date.parse(p.getElementsByTagNameNS('*', 'time')[0]?.textContent) / 1000,
   })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
   if (liste.length < 4) throw new Error('Ce GPX ne contient pas assez de points.');
   // altitudes manquantes : on reprend la dernière connue
@@ -2386,8 +2406,8 @@ const trafic = (() => {
   }
   // Autres cyclistes : mêmes formes que toi, allégées, avec d'autres couleurs
   const MAILLOTS = ['#d8432f', '#2f6fd0', '#f2c230', '#e9ecee', '#8a3fa0', '#f07a2a'];
-  function autreCycliste() {
-    const c = choisir(MAILLOTS); let o = reserve.find(q => q.type === 'velo' && q.c === c && q.froid === tenueFroide && q.libre); if (o) { o.libre = false; return o; }
+  function autreCycliste(c = choisir(MAILLOTS)) {
+    let o = reserve.find(q => q.type === 'velo' && q.c === c && q.froid === tenueFroide && q.libre); if (o) { o.libre = false; return o; }
     corps.updateMatrixWorld(true); const inv = corps.matrixWorld.clone().invert(), mobiles = new Set(jambes.flatMap(j => [...Object.values(j).filter(q => q?.isObject3D)])), g = new THREE.Group(), copies = new Map(), fixes = [];
     const teinte = m => m.map === texMaillot || m === mHaut ? c : m === mCuisse || m === mCuissard ? '#15181d' : m === mCoque ? choisir(['#f4f6f8', '#22262b', c]) : Object.values(mBord).includes(m) ? c : '#' + m.color.getHexString();
     const couleurDe = new Map(), coul = m => { if (!couleurDe.has(m)) couleurDe.set(m, teinte(m)); return couleurDe.get(m); };
@@ -2434,7 +2454,61 @@ const trafic = (() => {
       v.d = d; v.x = x; v.z = z;
     }
   }
-  return { avancer, vider, lancer, actifs, reserve };
+  return { avancer, vider, lancer, actifs, reserve, autreCycliste };
+})();
+
+// --- Avatar de référence : il refait la sortie enregistrée dans le GPX, à la vitesse de ce jour-là
+const reference = (() => {
+  const COULEUR = '#19c3e6'; let T = null, p = null, M = 0, tot = 0, boucle = true, t0 = 0, chrono = 0, sAvant = null, ecart = null, sf = 0, fini = false, tour = 0, o = null, tenue = null, angle = 0, actif = memoire.lire('reference', 'oui') === 'oui', panne = false;
+  const A = V(0, 0, 0), B = V(0, 0, 0);
+  const nom = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, map: toile(320, 80, x => { x.fillStyle = 'rgba(8,40,52,.82)'; x.beginPath(); x.roundRect(2, 2, 316, 76, 20); x.fill(); x.fillStyle = '#7fe6fb'; x.font = '700 42px Rubik, Roboto, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('Ma référence', 160, 43, 296); }) })); nom.visible = false; nom.layers.set(1); scene.add(nom);
+  // Associe chaque point enregistré à un endroit de la route, puis note à quel moment tu y es passé
+  function preparer(parc, points) {
+    T = null; p = parc; sAvant = null; ecart = null; boucle = !p.allerRetour; M = boucle ? p.N : Math.floor(p.N / 2); if (!resumer(points).duree) return;
+    const D = new Float64Array(M).fill(NaN); let cur = 0, tCur = null, xCur = 0, zCur = 0;
+    for (const q of points) {
+      if (!Number.isFinite(q.t)) continue; const [x, z] = p.versXZ(q.lat, q.lon); if (tCur === null) { tCur = q.t; xCur = x; zCur = z; continue; }
+      const c = Math.hypot(x - xCur, z - zCur); if (c < 4 || q.t <= tCur) continue; let m = -1, note = 1e9; const bout = Math.min(M - 1, cur + Math.ceil((c * 1.8 + 30) / p.pas));
+      for (let i = cur; i <= bout; i++) { const d = Math.hypot(p.X[i] - x, p.Z[i] - z), k = d + Math.abs((i - cur) * p.pas - c) * .12; if (d < 45 && k < note) { note = k; m = i; } }
+      if (m <= cur) continue; const v = (q.t - tCur) / (m - cur); for (let i = cur; i < m; i++) D[i] = v; cur = m; tCur = q.t; xCur = x; zCur = z;
+    }
+    if (cur < M * .85) { console.warn('Référence : la trace ne suit pas assez la route'); return; }
+    for (let i = 0; i < M; i++) if (D[i] === D[i]) D[i] = borne(D[i], p.pas / 25, p.pas / .9);   // les arrêts (feu, pause) ne comptent pas
+    let s = 0, n = 0; for (const v of D) if (v === v) { s += v; n++; } for (let i = 0; i < M; i++) if (D[i] !== D[i]) D[i] = s / n;
+    T = new Float64Array(M + 1); for (let i = 0; i < M; i++) { let a = 0, b = 0; for (let j = Math.max(0, i - 4); j <= Math.min(M - 1, i + 4); j++) { a += D[j]; b++; } T[i + 1] = T[i] + a / b; } tot = T[M];
+  }
+  const long = () => boucle ? p.L : M * p.pas;
+  function tempsA(s) { const L = long(), k = boucle ? Math.floor(s / L) : 0, x = Math.min(s - k * L, L) / L * M, i = Math.min(M - 1, Math.floor(x)); return k * tot + T[i] + (T[i + 1] - T[i]) * (x - i); }
+  function lieuA(t) { const k = boucle ? Math.floor(t / tot) : 0; t = Math.min(t - k * tot, tot); let a = 0, b = M; while (b - a > 1) { const m = (a + b) >> 1; if (T[m] <= t) a = m; else b = m; } return ((a + (t - T[a]) / (T[b] - T[a])) / M + k) * long(); }
+  const texte = e => (Math.abs(e) < 1 ? '' : e > 0 ? '+' : '−') + hms(Math.abs(e));
+  const cacher = () => { if (o) o.g.visible = false; nom.visible = false; };
+  function habiller() {   // même cycliste que les autres, en bleu clair et un peu transparent
+    if (o && tenue === tenueFroide) return; cacher(); if (o) for (let i = trafic.reserve.length; i--;) if (trafic.reserve[i] === o) trafic.reserve.splice(i, 1);
+    if (o) scene.remove(o.g); o = trafic.autreCycliste(COULEUR); o.libre = false; tenue = tenueFroide; const faits = new Map();
+    o.g.traverse(m => { m.layers.set(1); if (!m.isMesh || !m.material.isMeshStandardMaterial) return; if (!faits.has(m.material)) { const c = m.material.clone(); c.transparent = true; c.opacity = .72; faits.set(m.material, c); } m.material = faits.get(m.material); });
+  }
+  function suivre(dt, s) {
+    if (!T || !actif || p !== parcours) { ecart = null; cacher(); return; }
+    if (sAvant === null || Math.abs(s - sAvant) > 15 || (!boucle && Math.floor(s / p.L) !== Math.floor(sAvant / p.L))) { chrono = 0; fini = !boucle && s % p.L >= long(); ecart = fini ? null : 0; t0 = fini ? 0 : tempsA(boucle ? s : s % p.L); tour = Math.floor(s / p.L); }   // départ, ou déplacement sur la carte : on repart côte à côte
+    sAvant = s; const ici = boucle ? s : s % p.L; if (etat.vitesse > .3) chrono += dt;
+    if (fini) { cacher(); return; }
+    ecart = tempsA(ici) - t0 - chrono; sf = lieuA(t0 + chrono);
+    if (!boucle && ici >= long()) { fini = true; message(`Fin de l’aller : ${bilan()}.`, 6000); cacher(); return; }
+    if (boucle && Math.floor(s / p.L) > tour) { tour = Math.floor(s / p.L); message(`Tour bouclé : ${bilan()}.`, 6000); }
+    const avance = sf - ici; if (Math.abs(avance) > 380) { cacher(); return; }
+    habiller(); p.point(sf, A); p.point(sf + 1.2, B); const dx = B.x - A.x, dz = B.z - A.z, l = Math.hypot(dx, dz) || 1, i = Math.floor((sf % p.L) / p.pas) % p.N, e = Math.min(1.35, p.demi[i] * .5) - 1.05, vit = etat.vitesse > .3 ? p.pas / (T[i % M + 1] - T[i % M]) : 0;
+    o.g.position.set(A.x - dz / l * e, A.y + .05, A.z + dx / l * e); o.g.lookAt(o.g.position.x + dx, o.g.position.y + B.y - A.y, o.g.position.z + dz);
+    if (vit) { if (p.pente[i] > -.035) angle += 1.4 * 6.283 * dt; for (const r of o.tours) r.rotation.x += vit / .34 * dt; } pedaler(angle, o.J);
+    const d = Math.hypot(camera.position.x - o.g.position.x, camera.position.z - o.g.position.z); o.g.visible = d > 2.4; nom.visible = d > 5; const k = borne(d * .055, .8, 6); nom.scale.set(k * 1.6, k * .4, 1); nom.position.set(o.g.position.x, o.g.position.y + 1.85 + k * .28, o.g.position.z);
+  }
+  const bilan = () => Math.abs(ecart) < 1 ? 'à égalité avec ta référence' : `${hms(Math.abs(ecart))} ${ecart > 0 ? 'd’avance sur' : 'de retard sur'} ta référence`;
+  function afficher() {
+    $('ecart').hidden = ecart === null; if (ecart === null) return; const egal = Math.abs(ecart) < 1, m = Math.round(Math.abs(sf - (boucle ? etat.metres : etat.metres % p.L)));
+    $('ecTitre').textContent = egal ? 'À égalité' : ecart > 0 ? 'Avance' : 'Retard'; $('ecMetres').textContent = fini ? 'à la fin de l’aller' : `${m < 1000 ? m + ' m' : virgule(m / 1000) + ' km'} ${egal ? 'd’écart' : ecart > 0 ? 'devant ma référence' : 'derrière ma référence'}`; $('ecTemps').textContent = texte(ecart); $('ecTemps').style.color = egal ? '#fff' : ecart > 0 ? '#7ee081' : '#ff8a70';
+  }
+  const etiquette = () => { $('bReference').textContent = 'Référence : ' + (actif ? 'oui' : 'non'); }; etiquette();
+  $('bReference').onclick = () => { actif = !actif; memoire.ecrire('reference', actif ? 'oui' : 'non'); etiquette(); sAvant = null; if (!T) message('Ce GPX ne contient pas de temps enregistrés : pas de référence sur ce parcours.', 4500); };
+  return { preparer, suivre: (dt, s) => { if (panne) return; try { suivre(dt, s); } catch (e) { panne = true; ecart = null; cacher(); console.warn('Référence :', e.message); } }, afficher, texte, COULEUR, tempsA, lieuA, get ecart() { return ecart; }, get total() { return T ? tot : 0; }, get lieu() { return ecart === null || fini ? null : sf % p.L; }, get velo() { return o; } };
 })();
 
 // --- Spectateurs au bord de la route, dans les villages et devant les maisons
@@ -2449,17 +2523,30 @@ const spectateurs = (() => {
   const n = parts.reduce((a, [g]) => a + g.attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3), Q = new Float32Array(n * 2); let o = 0;
   for (const [g, a, b] of parts) { const k = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < k; i++) { Q[(o + i) * 2] = a; Q[(o + i) * 2 + 1] = b; } o += k; }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('genre', new THREE.BufferAttribute(Q, 2));
-  const attr = (nom, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); geo.setAttribute(nom, a); return a; }, cP = attr('cPeau', 3), cH = attr('cHaut', 3), cB = attr('cBas', 3), cC = attr('cChev', 3), aE = attr('etatP', 3), temps = { value: 0 };
+  const attr = (nom, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); geo.setAttribute(nom, a); return a; }, cP = attr('cPeau', 3), cH = attr('cHaut', 3), cB = attr('cBas', 3), cC = attr('cChev', 3), aE = attr('etatP', 3), aQ = attr('para', 1), temps = { value: 0 };
   const m = new THREE.MeshLambertMaterial({ color: '#fff' }); m.onBeforeCompile = s => {
-    s.uniforms.temps = temps; s.vertexShader = 'uniform float temps; attribute vec2 genre; attribute vec3 cPeau, cHaut, cBas, cChev, etatP; varying vec3 vC;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.uniforms.temps = temps; s.vertexShader = 'uniform float temps; attribute vec2 genre; attribute float para; attribute vec3 cPeau, cHaut, cBas, cChev, etatP; varying vec3 vC;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vC = genre.x < .5 ? cPeau : genre.x < 1.5 ? cHaut : genre.x < 2.5 ? cBas : genre.x < 3.5 ? cChev : vec3(.09);
       float ph = etatP.x * 6.283, joie = etatP.z; bool tape = etatP.y > .5;
-      if (genre.y != 0.) { vec3 e = vec3(genre.y * .215, 1.39, 0.), q = transformed - e; float a = joie * (tape ? 1.5 : 2.65 + .38 * sin(temps * 7.5 + ph + genre.y * .8)) + .05 * sin(temps * 1.3 + ph);
+      bool tient = para > .5;
+      if (tient && genre.y > 0.) {   // bras droit plié : la main tient le parapluie
+        vec3 e = vec3(.215, 1.39, 0.), c = vec3(.225, 1.115, 0.), q = transformed; if (q.y < 1.12 && genre.x < .5) { q -= c; float f = 1.75; q = c + vec3(q.x, q.y * cos(f) + q.z * sin(f), -q.y * sin(f) + q.z * cos(f)); }
+        q -= e; float f = .3; transformed = e + vec3(q.x, q.y * cos(f) + q.z * sin(f), -q.y * sin(f) + q.z * cos(f)); }
+      else if (genre.y != 0.) { vec3 e = vec3(genre.y * .215, 1.39, 0.), q = transformed - e; float a = joie * (tient ? 1.75 : tape ? 1.5 : 2.65 + .38 * sin(temps * 7.5 + ph + genre.y * .8)) + .05 * sin(temps * 1.3 + ph);
         q = vec3(q.x, q.y * cos(a) + q.z * sin(a), -q.y * sin(a) + q.z * cos(a)); if (tape) q.x -= genre.y * joie * q.z * (.34 + .26 * sin(temps * 13. + ph)); else q.x += genre.y * joie * .22 * max(0., q.y); transformed = e + q; }
-      transformed.y += joie * (tape ? .015 : .07) * abs(sin(temps * 6.5 + ph)); transformed.x += .012 * sin(temps * 1.1 + ph) * transformed.y;`);
+      if (!tient) transformed.y += joie * (tape ? .015 : .07) * abs(sin(temps * 6.5 + ph)); transformed.x += .012 * sin(temps * 1.1 + ph) * transformed.y;`);
     s.fragmentShader = 'varying vec3 vC;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vC;');
   };
   const foule3 = new THREE.InstancedMesh(geo, m, MAX); foule3.count = 0; foule3.frustumCulled = false; foule3.castShadow = true; scene.add(foule3);
+  // Parapluies : manche dans la main droite, toile à huit pans au-dessus de la tête
+  const PARAS = ['#c8322f', '#1f3f7a', '#20242a', '#f0c02c', '#2c8a5a', '#7a4a9c', '#e06f9a', '#5aa9d6'];
+  const paras = (() => {
+    const h = .3, R = .56, pos = [], col = [], tri = (a, b, c, k) => { for (const q of [a, b, c]) { pos.push(...q); col.push(k, k, k); } };
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.2832, b = (i + 1) / 8 * 6.2832, m = (a + b) / 2, pt = (t, u, creux = 1) => [Math.sin(t) * R * u * creux, h * (1 - u * u), Math.cos(t) * R * u * creux], k = i % 2 ? 1 : .86; for (const [u, v] of [[0, .4], [.4, .75], [.75, 1]]) { const c = v === 1 ? .93 : .97; if (u) { const cu = .97; tri(pt(a, u), pt(a, v), pt(m, v, c), k); tri(pt(a, u), pt(m, v, c), pt(m, u, cu), k); tri(pt(m, u, cu), pt(m, v, c), pt(b, v), k); tri(pt(m, u, cu), pt(b, v), pt(b, u), k); } else { tri(pt(a, 0), pt(a, v), pt(m, v, c), k); tri(pt(a, 0), pt(m, v, c), pt(b, v), k); } } }
+    const g = new THREE.CylinderGeometry(.011, .011, 1.02, 6).translate(0, -.17, 0).toNonIndexed().attributes.position; for (let i = 0; i < g.count; i++) { pos.push(g.getX(i), g.getY(i), g.getZ(i)); col.push(.12, .12, .12); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.rotateX(-.3).translate(.12, 1.84, .16); geo.computeVertexNormals();
+    const m = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), MAX); m.setColorAt(0, new THREE.Color('#fff')); m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); return m;
+  })();
   const banderoles = ['ALLEZ !', 'ALLEZ UC VOIRON !', 'BRAVO !'].map((t, i) => {
     const l = [1.5, 2.9, 1.5][i], g = new THREE.Mesh(new THREE.PlaneGeometry(l, .62, 10, 1), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: toile(l * 220, 136, x => { const L = l * 220; x.fillStyle = ['#ffffff', '#88c665', '#ffd84a'][i]; x.fillRect(0, 0, L, 136); x.strokeStyle = '#17191b'; x.lineWidth = 5; x.strokeRect(6, 6, L - 12, 124); x.fillStyle = '#17191b'; x.font = '800 84px "Roboto Condensed", "Arial Narrow", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, L / 2, 74, L - 40); }) }));
     const q = g.geometry.attributes.position; for (let k = 0; k < q.count; k++) q.setZ(k, .05 * Math.sin(q.getX(k) * 4)); g.geometry.computeVertexNormals(); g.visible = false; g.userData.l = l; scene.add(g); return g;
@@ -2479,22 +2566,22 @@ const spectateurs = (() => {
     if (band >= 0 && g.gens.length > 1) { const l = banderoles[band].userData.l, e = g.e + .75 + l / 2, a = -.42; g.band = { i: band, x: g.x + g.ux * a - g.uz * g.cote * e, z: g.z + g.uz * a + g.ux * g.cote * e, y: g.y + .85, l }; }
   }
   function suivre(t, s) {
-    const p = parcours, A = avatar.position; temps.value = t / 1000 % 3600; if (!PUBLIC || photos.force > .5) { foule3.count = 0; for (const b of banderoles) b.visible = false; return; }
+    const p = parcours, A = avatar.position; temps.value = t / 1000 % 3600; if (!PUBLIC || photos.force > .5) { foule3.count = paras.count = 0; for (const b of banderoles) b.visible = false; return; }
     if (t - tListe > 700 && panneaux.pret) {
-      tListe = t; const E = meteo.etat, part = (E.pluie > .7 || E.neige > .7 ? .35 : E.pluie > .3 ? .6 : 1) * (1 - .6 * heures.nuit); proches = [];
+      tListe = t; const E = meteo.etat, part = (E.pluie > .7 || E.neige > .7 ? .5 : E.pluie > .3 ? .7 : 1) * (1 - .6 * heures.nuit); proches = [];
       for (const b of monde.pave.values()) { if (!b.bat) continue; if (!b.groupes) preparer(p, b); for (const g of b.groupes) if (Math.hypot(g.x - A.x, g.z - A.z) < 210) { composer(p, g); if (g.actif && g.gens.length && hs(g.k, 20) < part) proches.push(g); } }
-      proches.sort((a, b) => Math.hypot(a.x - A.x, a.z - A.z) - Math.hypot(b.x - A.x, b.z - A.z)); gens = proches.flatMap(g => g.gens).slice(0, MAX); foule3.count = gens.length;
+      proches.sort((a, b) => Math.hypot(a.x - A.x, a.z - A.z) - Math.hypot(b.x - A.x, b.z - A.z)); gens = proches.flatMap(g => g.gens).slice(0, MAX); foule3.count = gens.length; const abri = E.pluie > .12 || E.neige > .12; let np = 0; gens.forEach((q, i) => { q.para = abri && hs(q.ph * 97, 21) < .88 ? np++ : -1; aQ.setX(i, q.para >= 0 ? 1 : 0); if (q.para >= 0) paras.setColorAt(q.para, C1.set(PARAS[Math.floor(hs(q.ph * 53, 22) * PARAS.length)])); }); paras.count = np; aQ.needsUpdate = true; paras.instanceColor.needsUpdate = true;
       gens.forEach((q, i) => { for (const [a, c] of [[cP, q.peau], [cH, q.haut], [cB, q.bas], [cC, q.chev]]) C1.set(c).toArray(a.array, i * 3); }); for (const a of [cP, cH, cB, cC]) a.needsUpdate = true;
       for (const b of banderoles) b.visible = false; for (const g of proches) if (g.band && !banderoles[g.band.i].visible) { const b = banderoles[g.band.i]; b.visible = true; b.position.set(g.band.x, g.band.y, g.band.z); b.userData.g = g; }
     }
     gens.forEach((q, i) => {   // ils te regardent, et s'agitent quand tu approches
-      const dx = A.x - q.x, dz = A.z - q.z, d = Math.hypot(dx, dz), but = d < 48 ? 1 : 0; q.joie = (q.joie || 0) + (but - (q.joie || 0)) * .06; M4.compose(T.set(q.x, q.y, q.z), QT.setFromAxisAngle(HAUT, Math.atan2(dx, dz)), E3.setScalar(q.t)); foule3.setMatrixAt(i, M4); aE.setXYZ(i, q.ph, q.tape, q.joie);
+      const dx = A.x - q.x, dz = A.z - q.z, d = Math.hypot(dx, dz), but = d < 48 ? 1 : 0; q.joie = (q.joie || 0) + (but - (q.joie || 0)) * .06; M4.compose(T.set(q.x, q.y, q.z), QT.setFromAxisAngle(HAUT, Math.atan2(dx, dz)), E3.setScalar(q.t)); foule3.setMatrixAt(i, M4); if (q.para >= 0) paras.setMatrixAt(q.para, M4); aE.setXYZ(i, q.ph, q.para >= 0 ? 0 : q.tape, q.joie);
     });
-    if (gens.length) { foule3.instanceMatrix.needsUpdate = true; aE.needsUpdate = true; }
+    if (gens.length) { foule3.instanceMatrix.needsUpdate = paras.instanceMatrix.needsUpdate = true; aE.needsUpdate = true; }
     for (const b of banderoles) if (b.visible) { const g = b.userData.g, k = Math.sign((A.x - b.position.x) * g.ux + (A.z - b.position.z) * g.uz) || -1; b.rotation.y = Math.atan2(g.ux * k, g.uz * k); }
     for (const g of proches) if (t - g.cri > 25000 && etat.vitesse > .8 && Math.hypot(g.x - A.x, g.z - A.z) < 42) { g.cri = t; son.encourager(g.gens.length, g.cote * .6); }
   }
-  return { suivre, preparer, get gens() { return gens; }, get proches() { return proches; } };
+  return { suivre, preparer, paras, get gens() { return gens; }, get proches() { return proches; } };
 })();
 
 // --- Animaux : vaches dans les prés, chiens près des maisons, oiseaux, papillons
@@ -2635,7 +2722,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v25';
+const VERSION = 'v26';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -2827,7 +2914,7 @@ function blocSuivant(reste = 0) {
 }
 function terminer() {
   marquerTour();   w.phase = 'fini'; w.bloc = SEANCE.length - 1; w.ecoule = SEANCE.at(-1).duree; viserPuissance(WATTS_EN_PAUSE); libererEcran(); son.fin();
-  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ...(poids ? [['Rapport poids', enWkg(w.total ? w.joules / w.total : 0)]] : []), ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--']];
+  const lignes = [['Durée', mmss(Math.floor(w.total))], ['Distance', virgule((etat.parcouru - w.metres0) / 1000) + ' km'], ['Puissance moy.', (w.total ? Math.round(w.joules / w.total) : 0) + ' W'], ...(poids ? [['Rapport poids', enWkg(w.total ? w.joules / w.total : 0)]] : []), ['Cardio moyen', w.bpmTemps ? Math.round(w.bpmSomme / w.bpmTemps) + ' bpm' : '--'], ...(reference.ecart !== null ? [['Sur ma référence', reference.texte(reference.ecart)]] : [])];
   $('bilanChiffres').innerHTML = lignes.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bilan').hidden = false; dessinerCoeur($('bilanCoeur'), sortie?.points || []); majSeance(); garderSortie();
 }
 function avancerSeance() {   // basé sur l'heure réelle : reste juste même si l'affichage ralentit
@@ -2962,9 +3049,9 @@ function dessinerFonds() {
 }
 function dessinerPosition(pos, pente) {
   const c = vues.carte, q = vues.profil; if (!c || !q) return;
-  c.x.clearRect(0, 0, c.l, c.h); c.x.drawImage(c.fond, 0, 0, c.l, c.h); c.x.beginPath(); c.x.arc(c.X(pos.x), c.Y(pos.z), 7, 0, 7); c.x.fillStyle = '#ff7a2f'; c.x.fill(); c.x.lineWidth = 2.5; c.x.strokeStyle = '#fff'; c.x.stroke();
+  c.x.clearRect(0, 0, c.l, c.h); c.x.drawImage(c.fond, 0, 0, c.l, c.h); const sr = reference.lieu; if (sr !== null) { const i = Math.floor(sr / parcours.pas) % parcours.N; c.x.beginPath(); c.x.arc(c.X(parcours.X[i]), c.Y(parcours.Z[i]), 6, 0, 7); c.x.fillStyle = reference.COULEUR; c.x.fill(); c.x.lineWidth = 2; c.x.strokeStyle = '#fff'; c.x.stroke(); } c.x.beginPath(); c.x.arc(c.X(pos.x), c.Y(pos.z), 7, 0, 7); c.x.fillStyle = '#ff7a2f'; c.x.fill(); c.x.lineWidth = 2.5; c.x.strokeStyle = '#fff'; c.x.stroke();
   const a = (etat.metres % parcours.L) / parcours.L * q.l, y = q.Y(pos.y);
-  q.x.clearRect(0, 0, q.l, q.h); q.x.drawImage(q.fond, 0, 0, q.l, q.h); q.x.fillStyle = '#fff'; q.x.fillRect(a - 1, y, 2, q.h - 6 - y); q.x.beginPath(); q.x.arc(a, y, 6, 0, 7); q.x.fillStyle = '#ff7a2f'; q.x.fill(); q.x.lineWidth = 2.5; q.x.strokeStyle = '#fff'; q.x.stroke();
+  q.x.clearRect(0, 0, q.l, q.h); q.x.drawImage(q.fond, 0, 0, q.l, q.h); if (sr !== null) { q.x.beginPath(); q.x.arc(sr / parcours.L * q.l, q.Y(parcours.Y[Math.floor(sr / parcours.pas) % parcours.N]), 5, 0, 7); q.x.fillStyle = reference.COULEUR; q.x.fill(); q.x.lineWidth = 2; q.x.strokeStyle = '#fff'; q.x.stroke(); } q.x.fillStyle = '#fff'; q.x.fillRect(a - 1, y, 2, q.h - 6 - y); q.x.beginPath(); q.x.arc(a, y, 6, 0, 7); q.x.fillStyle = '#ff7a2f'; q.x.fill(); q.x.lineWidth = 2.5; q.x.strokeStyle = '#fff'; q.x.stroke();
   q.x.fillStyle = '#f5f3ea'; q.x.font = '700 14px Roboto, sans-serif'; q.x.textAlign = 'left'; q.x.fillText(`${Math.round(pos.y)} m`, 4, 14);
 }
 
@@ -3138,6 +3225,32 @@ function allerA(metres) {   // déplace le cycliste ailleurs sur la boucle
   parcours.point(etat.metres, pA); monde.suivre(pA.x, pA.z, true); monde.suivre(pA.x, pA.z, true);
 }
 $('profil').onclick = e => { const b = $('profil').querySelector('canvas').getBoundingClientRect(); allerA(borne((e.clientX - b.left) / b.width, 0, .999) * parcours.L); message(`Tu repars du kilomètre ${virgule(etat.metres / 1000)} de la boucle.`, 2500); };
+// Panneau « Aller à un endroit » : se promener sur le parcours sans pédaler, et relever une position précise
+const deplacement = (() => {
+  let tient = false, cle = '';
+  const ici = () => ((etat.metres % parcours.L) + parcours.L) % parcours.L, km = s => (s / 1000).toFixed(2).replace('.', ','), village = s => panneaux.tours.find(q => (((s - q.a) % parcours.L) + parcours.L) % parcours.L < q.l)?.v.nom;
+  const coord = s => { parcours.point(s, pB); return parcours.versLatLon(pB.x, pB.z).map(v => v.toFixed(5)).join(', '); };
+  function ecrire(s) { const v = village(s), t = `${v ? v + ', ' : ''}${coord(s)}`; $('depOu').replaceChildren(el('b', { textContent: `Km ${km(s)} sur ${km(parcours.L)}` }), t); }
+  function lieux() {   // les villages arrivent quelques secondes après le départ
+    const L = panneaux.tours, c = [parcours.L, L.length, panneaux.pret].join('/'); if (c === cle) return; cle = c;
+    $('depLieu').replaceChildren(el('option', { value: '', textContent: L.length ? 'Choisir un village…' : panneaux.pret ? 'Aller au départ…' : 'Villages en cours de chargement…' }), el('option', { value: 0, textContent: 'Départ (km 0)' }), ...L.map(q => ({ s: q.a, nom: q.v.nom })).sort((a, b) => a.s - b.s).map(q => el('option', { value: q.s, textContent: `${q.nom} (km ${km(q.s)})` })));
+  }
+  function aller(s) { allerA(s); etat.vitesse = 0; maj(true); }
+  function maj(force) { if ($('deplacer').hidden || !parcours) return; lieux(); if (tient && !force) return; const s = ici(); $('depCurseur').value = s / parcours.L * 1000; ecrire(s); }
+  $('bDeplacer').onclick = () => { $('appareils').hidden = true; $('bOptions').setAttribute('aria-expanded', 'false'); $('deplacer').hidden = false; maj(true); };
+  $('depFermer').onclick = () => { $('deplacer').hidden = true; };
+  for (const b of document.querySelectorAll('[data-saut]')) b.onclick = () => aller(ici() + +b.dataset.saut);
+  $('depCurseur').oninput = () => { tient = true; ecrire(Math.min($('depCurseur').value / 1000, .9999) * parcours.L); };
+  $('depCurseur').onchange = () => { tient = false; aller(Math.min($('depCurseur').value / 1000, .9999) * parcours.L); };
+  $('depLieu').onchange = () => { if ($('depLieu').value !== '') aller(+$('depLieu').value); $('depLieu').value = ''; };
+  const auKm = () => { const v = parseFloat($('depKm').value.replace(',', '.')); if (!(v >= 0 && v * 1000 < parcours.L)) { message(`Écris un kilomètre entre 0 et ${km(parcours.L)}.`, 3000); return; } $('depKm').blur(); aller(v * 1000); };
+  $('depAller').onclick = auKm; $('depKm').onkeydown = e => { if (e.key === 'Enter') auKm(); };
+  $('depCopier').onclick = async () => {
+    const s = ici(), v = village(s), t = `${parcoursCharge?.titre || 'Parcours'}, km ${km(s)}${v ? ', ' + v : ''} (${coord(s)}), ${VERSION}`;
+    try { await navigator.clipboard.writeText(t); message('Position copiée. Colle-la dans ton message : ' + t, 4500); } catch { message('Copie impossible. Note ceci : ' + t, 9000); }
+  };
+  return { maj };
+})();
 async function installer(points, reel = true) {
   let p = construireParcours(points);   // si le GPX est mauvais, l'ancien circuit reste en place
   if (reel) try { $('chargement').textContent = 'Alignement sur les vraies routes…'; const R = await chargerRoutes(p); if (R.length) { p = construireParcours(points, R); p.routes = R; } } catch (e) { console.warn('Routes IGN indisponibles :', e.message); }
@@ -3145,6 +3258,7 @@ async function installer(points, reel = true) {
   $('chargement').textContent = 'Construction du relief…'; await attendre(30);
   photos.vider(); monde?.detruire(); parcours = p; monde = construireMonde(p, geo); 
   trafic.vider(); panneaux.vider(); if (!reel) panneaux.pret = true; else panneaux.charger(p).finally(() => { if (parcours === p) panneaux.pret = true; }).catch(e => console.warn('Panneaux des villages indisponibles :', e.message));
+  try { reference.preparer(p, points); } catch (e) { console.warn('Référence :', e.message); }
   etat.metres = p.allerRetour ? 15 : 0; etat.parcouru = 0; etat.vitesse = 0; w.metres0 = 0; departFait = false; arche.visible = false;
   monde.suivre(p.X[0], p.Z[0], true); dessinerFonds();
   if (reel && !geo) message('Je n’ai pas pu télécharger le vrai paysage : décor simplifié pour cette fois. Vérifie le Wi-Fi puis recharge la page.', 9000);
@@ -3161,12 +3275,27 @@ const [coffre, archives, album] = (() => {
   return [tiroir('gpx'), tiroir('sorties'), tiroir('photos')];
 })();
 const beauNom = f => { const n = f.replace(/\.gpx$/i, '').replace(/[-_]+/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
+// Noms choisis par toi : gardés sur la tablette, le fichier GPX n'est pas modifié
+let nomsChoisis = {}; try { nomsChoisis = JSON.parse(memoire.lire('noms', '{}')) || {}; } catch { /* aucun nom gardé */ }
+const nomDe = (id, fichier) => nomsChoisis[id] || beauNom(fichier);
+let aRenommer = null;
+function renommer(f) { aRenommer = f; $('nouveauNom').value = f.titre; $('renommer').hidden = false; $('nouveauNom').focus(); $('nouveauNom').select(); }
+$('nomNon').onclick = () => { $('renommer').hidden = true; $('nouveauNom').blur(); };
+$('nomOui').onclick = () => {
+  const f = aRenommer, n = $('nouveauNom').value.trim(); $('nomNon').onclick(); if (!f) return;
+  if (n) nomsChoisis[f.id] = n; else delete nomsChoisis[f.id];   // champ vide : on reprend le nom du fichier
+  f.titre = nomDe(f.id, f.nom || f.fichier); memoire.ecrire('noms', JSON.stringify(nomsChoisis)); afficherParcours(); majResume();
+};
+$('nouveauNom').onkeydown = e => { if (e.key === 'Enter') $('nomOui').onclick(); else if (e.key === 'Escape') $('nomNon').onclick(); };
 const catalogue = []; let choixParcours = null, choixSeance = null, parcoursCharge = null, filtre = 'Toutes', mesSeances = [];
 
 function resumer(pts) {   // distance, dénivelé et tracé simplifié d'un GPX
   let d = 0, dPlus = 0, ref = pts[0].alt; const k = Math.cos(pts[0].lat * Math.PI / 180), xy = pts.map(p => [p.lon * k * 111320, -p.lat * 110574]);
   for (let i = 1; i < pts.length; i++) { d += Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]); const e = pts[i].alt - ref; if (Math.abs(e) > 4) { if (e > 0) dPlus += e; ref = pts[i].alt; } }
-  return { d, dPlus, xy, boucle: Math.hypot(xy[0][0] - xy.at(-1)[0], xy[0][1] - xy.at(-1)[1]) <= 300 };
+  // Sortie enregistrée (avec les heures) ou simple tracé ? On compte le temps passé à rouler, sans les arrêts
+  let duree = 0; const q = pts.map((p, i) => [p.t, xy[i]]).filter(a => Number.isFinite(a[0])); if (q.length > pts.length * .8) for (let i = 1, j = 0; i < q.length; i++) { const dt = q[i][0] - q[j][0], l = Math.hypot(q[i][1][0] - q[j][1][0], q[i][1][1] - q[j][1][1]); if (dt <= 0 || (l < 5 && dt < 8)) continue; duree += Math.min(dt, l / .9); j = i; }
+  const v = d / duree; if (!(duree > 60 && v > 1 && v < 22)) duree = 0;
+  return { d, dPlus, duree, xy, boucle: Math.hypot(xy[0][0] - xy.at(-1)[0], xy[0][1] - xy.at(-1)[1]) <= 300 };
 }
 async function analyser(f) {   // lit un GPX du catalogue (une seule fois)
   if (f.points || f.erreur) return;
@@ -3187,14 +3316,16 @@ function boutonSupprimer(quoi, action) { let t = 0; const b = el('button', { cla
 
 function afficherParcours() {
   $('listeParcours').replaceChildren(...catalogue.map(f => {
-    const vue = el('canvas', { width: 128, height: 112 }), txt = f.erreur ? f.erreur : f.info ? `${virgule(f.info.d / 1000)} km, D+ ${Math.round(f.info.dPlus)} m${f.info.boucle ? '' : ', aller-retour'}` : 'Lecture…';
+    const vue = el('canvas', { width: 128, height: 112 }), txt = f.erreur ? f.erreur : f.info ? `${virgule(f.info.d / 1000)} km, D+ ${Math.round(f.info.dPlus)} m${f.info.boucle ? '' : ', aller-retour'}${f.info.duree ? `. Mon temps : ${hms(f.info.duree)}` : ''}` : 'Lecture…';
     if (f.info) {
       const x = vue.getContext('2d'), X = f.info.xy.map(q => q[0]), Y = f.info.xy.map(q => q[1]), mm = v => v.reduce((a, q) => [Math.min(a[0], q), Math.max(a[1], q)], [1e12, -1e12]), [x0, x1] = mm(X), [y0, y1] = mm(Y), e = Math.min(112 / (x1 - x0 || 1), 96 / (y1 - y0 || 1));
       x.lineWidth = 5; x.lineJoin = 'round'; x.strokeStyle = '#ffd23f'; x.beginPath(); f.info.xy.forEach(q => x.lineTo(64 + (q[0] - (x0 + x1) / 2) * e, 56 + (q[1] - (y0 + y1) / 2) * e)); x.stroke();
     }
     const c = el('button', { className: 'carte', disabled: !!f.erreur }, vue, el('span', {}, el('b', { textContent: f.titre }), el('small', { textContent: txt }))); c.setAttribute('aria-pressed', f === choixParcours);
     c.onclick = () => { choixParcours = f; memoire.ecrire('parcours', f.id); afficherParcours(); majResume(); };
-    return el('div', { className: 'ligne' }, c, ...(f.source === 'tablette' ? [boutonSupprimer(f.titre, async () => { await coffre.effacer(f.nom).catch(() => {}); catalogue.splice(catalogue.indexOf(f), 1); if (choixParcours === f) choixParcours = catalogue.find(q => !q.erreur) || null; afficherParcours(); majResume(); })] : []));
+    if (f.source === 'demo') return el('div', { className: 'ligne' }, c);
+    const crayon = el('button', { className: 'suppr', textContent: '✎' }); crayon.setAttribute('aria-label', 'Renommer ' + f.titre); crayon.onclick = () => renommer(f);
+    return el('div', { className: 'ligne' }, c, el('div', { className: 'outils' }, crayon, ...(f.source === 'tablette' ? [boutonSupprimer(f.titre, async () => { await coffre.effacer(f.nom).catch(() => {}); delete nomsChoisis[f.id]; memoire.ecrire('noms', JSON.stringify(nomsChoisis)); catalogue.splice(catalogue.indexOf(f), 1); if (choixParcours === f) choixParcours = catalogue.find(q => !q.erreur) || null; afficherParcours(); majResume(); })] : [])));
   }));
 }
 const dureeSeance = p => p.id === 'libre' ? 'Sans limite' : Math.round(p.blocs.reduce((a, b) => a + b.duree, 0) / 60) + ' min';
@@ -3258,7 +3389,7 @@ $('fichier').onchange = async e => {
   for (const f of fichiers) {
     try {
       const t = await f.text(), points = lireGpx(t), nom = f.name; let garde = true; try { await coffre.ecrire(nom, t); } catch { garde = false; }
-      const vieux = catalogue.findIndex(q => q.source === 'tablette' && q.nom === nom), n = { id: 't:' + nom, nom, titre: beauNom(nom), source: 'tablette', points, info: resumer(points) };
+      const vieux = catalogue.findIndex(q => q.source === 'tablette' && q.nom === nom), n = { id: 't:' + nom, nom, titre: nomDe('t:' + nom, nom), source: 'tablette', points, info: resumer(points) };
       if (vieux >= 0) catalogue[vieux] = n; else catalogue.push(n); choixParcours = n; memoire.ecrire('parcours', n.id); bons++; if (!garde) message('GPX ajouté, mais la tablette ne peut pas le garder en mémoire.', 6000);
     } catch (err) { message(`${f.name} : ${err.message}`, 6000); }
   }
@@ -3398,7 +3529,7 @@ async function preparerAccueil() {
   try { mesSeances = JSON.parse(memoire.lire('mesSeances', '[]')); } catch { mesSeances = []; }
   choixSeance = [...PROGRAMMES, ...mesSeances].find(p => p.id === memoire.lire('seance', 'frac20')) || PROGRAMMES[1]; afficherSeances(); majResume(); $('accueil').hidden = false; $('chargement').hidden = true;
   const [depot, locaux] = await Promise.all([listerDepot(), coffre.noms().catch(() => [])]);
-  catalogue.push(...depot.map(f => ({ id: 'd:' + f, fichier: f, titre: beauNom(f), source: 'depot' })), ...locaux.map(n => ({ id: 't:' + n, nom: n, titre: beauNom(n), source: 'tablette' })));
+  catalogue.push(...depot.map(f => ({ id: 'd:' + f, fichier: f, titre: nomDe('d:' + f, f), source: 'depot' })), ...locaux.map(n => ({ id: 't:' + n, nom: n, titre: nomDe('t:' + n, n), source: 'tablette' })));
   if (choixParcours && !catalogue.some(f => f.id === choixParcours.id)) catalogue.push(choixParcours);
   const voulu = memoire.lire('parcours', ''); choixParcours ||= catalogue.find(f => f.id === voulu) || catalogue[0] || null; afficherParcours(); majResume();
   await Promise.all(catalogue.map(analyser));
@@ -3523,7 +3654,7 @@ photos.avancer(etat.metres - 6.2, dt);
   vuesCam.placer(dt, t, s, dx / l, dz / l, enPhoto);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); spectateurs.suivre(t, s); try { animaux.suivre(t, dt, s, dx / l, dz / l); } catch (e) { if (!animaux.panne) { animaux.panne = true; console.warn('Animaux :', e.message); } } son.suivre(t, dt, cad, s);
+  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); reference.suivre(dt, s); spectateurs.suivre(t, s); try { animaux.suivre(t, dt, s, dx / l, dz / l); } catch (e) { if (!animaux.panne) { animaux.panne = true; console.warn('Animaux :', e.message); } } son.suivre(t, dt, cad, s);
   const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   const ombres = !enPhoto && qualite.niveau < 2;
@@ -3547,7 +3678,7 @@ photos.avancer(etat.metres - 6.2, dt);
   appareil.saisir();
   if (t - tHud > 200) {
     tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
-    simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente);
+    simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente); reference.afficher(); deplacement.maj();
     $('vWatts').textContent = Math.round(effort.watts); $('vWkg').textContent = poids ? virgule(effort.watts / poids) : '--'; $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); majEcran(effort, pente); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     if (t - tCoeur > 1000) { tCoeur = t; dessinerCoeur($('coeur'), sortie?.points || []); }
@@ -3565,7 +3696,7 @@ photos.avancer(etat.metres - 6.2, dt);
    ===================================================================== */
 changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); son.compter(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { animaux, heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { reference, animaux, heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
