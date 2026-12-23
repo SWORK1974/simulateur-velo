@@ -83,6 +83,7 @@
   .ble[data-etat="ok"]::before { background: var(--ok); }
   .ble[data-etat="erreur"]::before { background: var(--alerte); }
   .ble small { display: block; font-weight: 400; font-size: 12px; color: var(--doux); }
+  #appareils .ble { display: none; } #arreter { grid-column: 1 / -1; background: #a8323a; }
   #appareils button small { display: block; font-weight: 400; font-size: 11px; color: var(--doux); }
   .choix { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 8px; align-items: center; margin-top: 2px; font-size: 14px; color: var(--doux); }
   .choix select { min-height: 44px; width: 100%; font: inherit; font-size: 15px; font-weight: 500; color: var(--texte); background: #21404e; border: 1px solid var(--trait); border-radius: 10px; padding: 0 8px; }
@@ -205,6 +206,7 @@
   <button class="ble" id="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
   <button class="ble" id="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
+  <button id="arreter">Arrêter la sortie</button>
   <button id="menu">Menu</button>
   <button id="bCamera" aria-label="Changer de caméra"></button>
   <button id="pleinEcran" hidden>Plein écran</button>
@@ -248,7 +250,7 @@
 </section>
 
 <main id="accueil" hidden>
-  <header><h1>Ma sortie du jour</h1><div style="display:flex;gap:8px"><button id="voirPhotos">Mes photos</button><button id="voirSorties">Mes sorties</button><button id="pleinEcran2">Plein écran</button></div></header>
+  <header><h1>Ma sortie du jour</h1><div style="display:flex;gap:8px"><button id="voirPhotos">Mes photos</button><button id="voirSorties">Mes sorties</button><button id="pleinEcran2">Plein écran</button><button id="quitter" style="background:#a8323a">Fermer</button></div></header>
   <div id="colonnes">
     <section id="capteurs" aria-label="Capteurs">
       <h2>Capteurs</h2>
@@ -263,7 +265,7 @@
     <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX</button></section>
     <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
   </div>
-  <footer><div id="resume"></div><button id="rouler">Rouler</button></footer>
+  <footer><div><div id="resume"></div><small style="color:var(--doux);font-size:10px">Sons de foule : starlite, Pierre Marshall, WebbFilmsUK (CC BY 4.0), via Wikimedia Commons</small></div><button id="rouler">Rouler</button></footer>
   <!-- pas de "accept" : Android griserait les fichiers .gpx et .zwo -->
   <input type="file" id="fichier" multiple hidden><input type="file" id="fichierSeance" multiple hidden>
 </main>
@@ -273,6 +275,11 @@
   <div class="liste" id="listeSorties"></div>
 </div>
 <div id="message" role="status"></div>
+<div class="plein" id="finDemande" hidden>
+  <h2>Arrêter cette sortie ?</h2><p>Elle sera gardée dans « Mes sorties ».</p>
+  <div style="display:flex;gap:12px"><button id="finOui" style="background:#a8323a;color:#fff">Arrêter</button><button id="finNon" style="background:#21404e;color:var(--texte)">Continuer à rouler</button></div>
+</div>
+<div class="plein" id="adieu" hidden style="z-index:80"><h2>À bientôt !</h2><p>Tout est enregistré et les capteurs sont déconnectés.<br>Tu peux quitter avec le bouton d’accueil de la tablette.</p><button id="revenir">Revenir au simulateur</button></div>
 <div class="plein" id="bilan" hidden>
   <h2>Séance terminée</h2>
   <dl class="num" id="bilanChiffres"></dl>
@@ -329,6 +336,7 @@ const PROGRAMMES = [
 const VENT_RALENTIT = true;      // le vent de face ralentit le cycliste à l'écran (ne change pas la résistance du Kickr)
 const HERBE_3D = false;          // true = touffes d'herbe en relief au bord de la route
 const LARGEUR_ROUTE_MIN = 5.6;   // largeur minimale de la route à l'écran, en mètres
+const ARBRES = .7;              // quantité d'arbres au bord de la route : 0 = aucun, 1 = normal, 1.8 = beaucoup
 const DIFFICULTE_PENTE = 1;     // roulage libre : 1 = pente réelle, 0.5 = moitié moins dure
 
 /* =====================================================================
@@ -459,6 +467,22 @@ function recaler(r, chercher) {
   return part / r.N;
 }
 
+// Certains GPX font un ou plusieurs tours complets d'un rond-point : on ne garde que le passage direct
+function sansTours(x, y, z) {
+  const n = x.length, C = [0], T = [0], cap = i => Math.atan2(z[i + 1] - z[i], x[i + 1] - x[i]); for (let i = 1; i < n; i++) C.push(C[i - 1] + Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]));
+  for (let i = 1; i < n - 1; i++) { const d = cap(i) - cap(i - 1); T.push(T[i - 1] + Math.atan2(Math.sin(d), Math.cos(d))); } T.push(T.at(-1));
+  const X = [], Y = [], Z = []; let retires = 0;
+  for (let i = 0; i < n; i++) {
+    X.push(x[i]); Y.push(y[i]); Z.push(z[i]); if (i > n - 4) continue; let fin = -1, best = 1e9, tours = 0;
+    for (let j = i + 3; j < n - 1 && C[j] - C[i] < 420; j++) {
+      const l = C[j] - C[i], t = Math.abs(T[j] - T[i]) / 6.2832, k = Math.round(t); if (l < 22 || k < 1 || Math.abs(t - k) > .17 || l / k > 210) continue;
+      const d = Math.hypot(x[j] - x[i], z[j] - z[i]); if (d > 9) continue; if (k > tours || d < best) { tours = k; best = d; fin = j; }
+    }
+    if (fin > 0) { retires += C[fin] - C[i]; if (best < 1.5) { X.pop(); Y.pop(); Z.pop(); } i = fin - 1; }
+  }
+  return { X, Y, Z, retires };
+}
+
 function construireParcours(points, routes = null) {
   let lat0 = 0, lon0 = 0;
   for (const p of points) { lat0 += p.lat; lon0 += p.lon; }
@@ -469,13 +493,14 @@ function construireParcours(points, routes = null) {
   const X17 = Math.floor(mx(lon0) * T17), Y17 = Math.floor(my(lat0) * T17);
   const versXZ = (lat, lon) => [(mx(lon) - X17 / T17) * ech, (my(lat) - Y17 / T17) * ech];
   const versLatLon = (x, z) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * (z / ech + Y17 / T17)))) * 180 / Math.PI, (x / ech + X17 / T17) * 360 - 180];
-  const x = [], y = [], z = [];
+  let x = [], y = [], z = [];
   for (const p of points) {
     const [px, pz] = versXZ(p.lat, p.lon), n = x.length;
     if (n && Math.hypot(px - x[n - 1], pz - z[n - 1]) < 1) continue;   // doublons GPS
     x.push(px); y.push(p.alt); z.push(pz);
   }
   if (x.length > 3 && Math.hypot(x[0] - x.at(-1), z[0] - z.at(-1)) < 1) { x.pop(); y.pop(); z.pop(); }
+  { const q = sansTours(x, y, z); x = q.X; y = q.Y; z = q.Z; }
   if (x.length < 4) throw new Error('Ce parcours est trop court.');
   const ecart = Math.hypot(x[0] - x.at(-1), z[0] - z.at(-1));
 
@@ -1360,32 +1385,47 @@ function construireMonde(p, geo) {
     for (const L of b.laser) if (x >= L.a && x < L.a + L.l && z >= L.c && z < L.c + L.h) { const v = L.T[Math.min(L.m - 1, Math.floor((z - L.c) / L.h * L.m)) * L.n + Math.min(L.n - 1, Math.floor((x - L.a) / L.l * L.n))]; if (v === v) return v; }
     const q = paveEn(x, z); return q?.mnh ? mntFin(x, z) + hauteurVeg(x, z) : NaN;
   };
-  const batir = async (b, tout) => {
+  const batir = async (b, tout, rapide) => {   // d'abord une version simple de toutes les maisons, puis la version détaillée, les plus proches de la route en premier
+    if (!b.lots) { const L = [...b.bat].sort((x, y) => x.route - y.route); b.lots = []; for (let i = 0; i < L.length; i += 40) b.lots.push(L.slice(i, i + 40)); b.maillage = new THREE.Group(); b.faits = []; groupe.add(b.maillage); }
+    if (!rapide) b.toits = [];
+    for (let i = 0; i < b.lots.length; i++) {
+      if (!rapide && !tout && b.lots[i][0].route > 130 && b.faits[i] && !b.partiel) continue;   // au loin, la version simple suffit
+      if (rapide && b.construit) break; const G = await batirLot(b, tout, b.lots[i], rapide); if (b.mort || !G) return; if (rapide && b.construit) { G.traverse(o => o.geometry?.dispose()); break; }
+      if (b.faits[i]) { b.maillage.remove(b.faits[i]); b.faits[i].traverse(o => o.geometry?.dispose()); } b.faits[i] = G; b.maillage.add(G);
+    }
+    if (rapide) b.ebauche = 2;
+  };
+  const batirLot = async (b, tout, lot, rapide) => {
     const M = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] })), fiches = []; if (!tout) await attendre(0); let pause = performance.now();
     const souffler = async () => { if (!tout && performance.now() - pause > 6) { await attendre(12); pause = performance.now(); } };
     const tri = (a, b, c, k, w = 0, u = [[0, 0], [0, 0], [0, 0]]) => { const m = M[w]; [a, b, c].forEach((v, i) => { m.pos.push(v[0], v[1], v[2]); m.col.push(k.r, k.g, k.b); m.uv.push(u[i][0], u[i][1]); }); };
     const quad = (a, b, c, d, k, w = 0, l = 0, h = 0) => { tri(a, b, c, k, w, [[0, 0], [l, 0], [l, h]]); tri(a, c, d, k, w, [[0, 0], [l, h], [0, h]]); };
-    for (const bat of b.bat) {
-      if (!tout && performance.now() - pause > 7) { await attendre(12); pause = performance.now(); if (b.mort) return; }
+    for (const bat of lot) {
+      if (!tout && performance.now() - pause > 7) { await attendre(rapide ? 6 : 12); pause = performance.now(); if (b.mort) return; }
       let A = bat.anneaux[0].slice(0, -1).filter((q, i, T) => { const n = T[(i + 1) % T.length]; return Math.hypot(q[0] - n[0], q[1] - n[1]) > .25; }); if (A.length < 3 || Math.abs(aireDe(A)) < 6) continue;
-      const route = bat.route, marge = p.cale > .6 ? -.45 : .3; if (A.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) continue;   // ne jamais boucher la route
-      const moy = k => A.reduce((s, q) => s + q[k], 0) / A.length; let cx = moy(0), cz = moy(1); const moy0 = [cx, cz]; const g = hasard(cx * 7, cz * 7), S0 = mntFin(cx, cz), sol = solFin(cx, cz), dy = S0 === S0 ? sol - S0 : 0;
+      const route = bat.route; const mord = q => { const r = p.proche(q[0], q[1]); return p.demi[r.i] + .2 - r.d; };
+      let recul = 0; for (let k = 0; k < 5 && route < 8; k++) {   // elle mord sur la route : on la recule un peu plutôt que de la supprimer
+        let pire = 0, w = null; for (const q of A) { const m = mord(q); if (m > pire) { pire = m; w = q; } } if (!w) break;
+        const i = p.proche(w[0], w[1]).i, j = (i + 1) % p.N; let nx = p.Z[i] - p.Z[j], nz = p.X[j] - p.X[i]; const l = Math.hypot(nx, nz) || 1, mx = A.reduce((s, q) => s + q[0], 0) / A.length - p.X[i], mz = A.reduce((s, q) => s + q[1], 0) / A.length - p.Z[i], sg = mx * nx + mz * nz < 0 ? -1 : 1, e = pire + .15; recul += e; A = A.map(q => [q[0] + nx / l * e * sg, q[1] + nz / l * e * sg]);
+      }
+      if (recul > 5 || (route < 8 && A.some(q => mord(q) > 0))) continue;   // ne jamais boucher la route
+      const moy = k => A.reduce((s, q) => s + q[k], 0) / A.length; let cx = moy(0), cz = moy(1); const moy0 = [cx, cz]; const g = hasard(cx * 7, cz * 7), S0 = rapide ? NaN : mntFin(cx, cz), sol = solFin(cx, cz), dy = S0 === S0 ? sol - S0 : 0;
       // 1. Le contour du cadastre peut être décalé de 1 à 3 m : on le glisse sur le toit vu par le laser
       const base = S0 === S0 ? S0 : 0, haut = (x, z) => { const v = surface(b, x, z); return v === v && v > base + 2 ? 1 : 0; };
       if (route < 110 && S0 === S0) {
         const [a0, a1, c0, c1] = cadre(A), pas = Math.max(.9, Math.sqrt((a1 - a0) * (c1 - c0) / 70)), T = []; for (let x = a0 - 1.8; x <= a1 + 1.8; x += pas) for (let z = c0 - 1.8; z <= c1 + 1.8; z += pas) { let d = 9; A.forEach((q, i) => { const n = A[(i + 1) % A.length], ex = n[0] - q[0], ez = n[1] - q[1], t = borne(((x - q[0]) * ex + (z - q[1]) * ez) / (ex * ex + ez * ez), 0, 1); d = Math.min(d, Math.hypot(q[0] + ex * t - x, q[1] + ez * t - z)); }); if (d > .35) { const D = dansAnneau(A, x, z); if (D ? d < 2.6 : d < 1.8) T.push([x, z, D ? 1 : -1]); } }
         let best = 0, sx = 0, sz = 0, zero = 0; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const x = i * .7, z = j * .7; let n = 0; for (const q of T) n += q[2] * haut(q[0] + x, q[1] + z); n = n / T.length - .012 * Math.hypot(x, z); if (!i && !j) zero = n; if (n > best) { best = n; sx = x; sz = z; } }
-        if (best > zero + .03) { const D = A.map(q => [q[0] + sx, q[1] + sz]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) { A = D; cx += sx; cz += sz; } }
+        if (best > zero + .03) { const D = A.map(q => [q[0] + sx, q[1] + sz]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + .15; })) { A = D; cx += sx; cz += sz; } }
       }
       // 2. Repère du bâtiment, découpage en rectangles, forme du toit de chacun
       let co = 0, si = 0; A.forEach((q, i) => { const n = A[(i + 1) % A.length], dx = n[0] - q[0], dz = n[1] - q[1], l = Math.hypot(dx, dz), a = Math.atan2(dz, dx) * 4; co += l * Math.cos(a); si += l * Math.sin(a); });
       const an = Math.atan2(si, co) / 4, ux = Math.cos(an), uz = Math.sin(an), loc = ([x, z]) => [(x - cx) * ux + (z - cz) * uz, -(x - cx) * uz + (z - cz) * ux], W = (u, v, y) => [cx + u * ux - v * uz, y, cz + u * uz + v * ux];
       const usage = bat.usage_1 || '', h0 = borne(bat.hauteur || 4.5, 2.3, 45), monument = /glise|chapelle|ch.teau|tour|donjon/i.test(bat.nature || ''), codeM = bat.materiaux_des_murs || '', codeT = bat.materiaux_de_la_toiture || '';
-      const releve = (P, gu, gv, max = 260) => { const B = cadre(P), pas = Math.max(route < 60 ? .65 : 1.1, Math.sqrt((B[1] - B[0]) * (B[3] - B[2]) / max)), pts = [];
+      const releve = (P, gu, gv, max = 260) => { const B = cadre(P); if (rapide) return { B, pas: 1, pts: [] }; const pas = Math.max(route < 60 ? .65 : 1.1, Math.sqrt((B[1] - B[0]) * (B[3] - B[2]) / max)), pts = [];
         const bord = Math.min(.7, (B[1] - B[0]) * .15, (B[3] - B[2]) * .15); for (let u = B[0] + bord; u <= B[1] - bord; u += pas) for (let v = B[2] + bord; v <= B[3] - bord; v += pas) if (dansAnneau(P, u, v)) { const q = W(u + gu, v + gv, 0), y = surface(b, q[0], q[2]); if (y === y && y > base + 1.7 && y < base + 60) pts.push([u, v, y + dy]); }
         return { B, pas, pts }; };
       const P0 = decouper(A.map(loc)); if (route < 75 && S0 === S0) { const P = P0.reduce((a, q) => Math.abs(aireDe(q)) > Math.abs(aireDe(a)) ? q : a); let g0 = 0, g1 = 0; for (const e of [.7, .35]) { let bn = 1e9, bu = g0, bv = g1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const R = releve(P, g0 + i * e, g1 + j * e, 90), t = R.pts.length > 12 ? ajusterToit(P, R.pts) : null; if (!t || t.nom === 'plat') continue; const n = t.note + .01 * (Math.abs(i) + Math.abs(j)); if (n < bn) { bn = n; bu = g0 + i * e; bv = g1 + j * e; } } g0 = bu; g1 = bv; }
-        const ex = g0 * ux - g1 * uz, ez = g0 * uz + g1 * ux, D = A.map(q => [q[0] + ex, q[1] + ez]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < Math.max(1.9, p.vraie[r.i] + marge); })) { A = D; cx += ex; cz += ez; } }
+        const ex = g0 * ux - g1 * uz, ez = g0 * uz + g1 * ux, D = A.map(q => [q[0] + ex, q[1] + ez]); if (!D.some(q => { const r = p.proche(q[0], q[1]); return r.d < p.demi[r.i] + .15; })) { A = D; cx += ex; cz += ez; } }
       await souffler(); const P1 = []; for (const P of P0) { if (route > 90 || S0 !== S0 || P.length < 3) { P1.push(P); continue; } const R = releve(P, 0, 0); P1.push(...(R.pts.length > 40 ? separer(P, R.pts) : [P])); await souffler(); } if (b.mort) return;
       let parts = P1.map(P => {
         if (aireDe(P) < 0) P = [...P].reverse(); const { B, pas, pts } = releve(P, 0, 0);
@@ -1451,10 +1491,10 @@ function construireMonde(p, geo) {
     if (b.mort) return;
     const G = new THREE.Group();
     M.forEach((m, i) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(m.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2)); g.computeVertexNormals(); if (m.pos.length) g.computeBoundingSphere(); const q = new THREE.Mesh(g, matBati[i]); q.castShadow = q.receiveShadow = true; q.visible = m.pos.length > 0; G.add(q); });
-    b.maillage = G; groupe.add(G); if (fiches.length) lireCrepis(b, fiches).catch(() => {});
+    if (fiches.length && !rapide) lireCrepis(b, fiches, G).catch(() => {}); return G;
   };
   // Couleur réelle du crépi : lue sur les photos prises depuis la rue (Panoramax), en ignorant ciel, verdure et toits
-  const lireCrepis = async (b, fiches) => {
+  const lireCrepis = async (b, fiches, G) => {
     const lots = new Map(); for (const f of fiches) { const r = p.proche(...f.A[0]), k = Math.round(r.i * p.pas / 35); if (!lots.has(k)) lots.set(k, { i: r.i, L: [] }); lots.get(k).L.push(f); }
     for (const { i, L } of lots.values()) {
       const x = p.X[i], z = p.Z[i], [la, lo] = p.versLatLon(x - 16, z + 16), [lb, lp] = p.versLatLon(x + 16, z - 16); let F = [];
@@ -1473,13 +1513,17 @@ function construireMonde(p, geo) {
       for (const [m, S] of T) {
         const bons = S.filter(([r, g, v]) => { const l = r * .3 + g * .59 + v * .11; return l > 88 && v < r * 1.06 && g < r * 1.03 && g > r * .85 && r < v * 1.75 && r - v < 90 && l < 250; }); if (S.length < 40 || bons.length < Math.max(14, S.length * .12)) continue;
         bons.sort((a, c) => a[1] - c[1]); const h = bons.slice(bons.length * .35 | 0, Math.ceil(bons.length * .85)), q = [0, 1, 2].map(k => LIN[Math.round(h.reduce((s, v) => s + v[k], 0) / h.length)]), l = q[0] * .3 + q[1] * .59 + q[2] * .11, k = borne(l * 1.7, .42, .74) / l, C = q.map(v => +(v * k).toFixed(3)); crepis.ecrire(m.id, C);
-        const col = b.maillage.children[0].geometry.attributes.color; for (let j = m.de; j < m.a; j++) if (Math.abs(col.getX(j) - m.mur.r) + Math.abs(col.getY(j) - m.mur.g) + Math.abs(col.getZ(j) - m.mur.b) < .004) col.setXYZ(j, ...C); col.needsUpdate = true; b.crepis = (b.crepis || 0) + 1;
+        const col = G.children[0].geometry.attributes.color; for (let j = m.de; j < m.a; j++) if (Math.abs(col.getX(j) - m.mur.r) + Math.abs(col.getY(j) - m.mur.g) + Math.abs(col.getZ(j) - m.mur.b) < .004) col.setXYZ(j, ...C); col.needsUpdate = true; b.crepis = (b.crepis || 0) + 1;
       }
     }
   };
+  const maisons = async (x0, z0) => { for (let k = 0; ; k++) { try { return await bdTopo(p, 'batiment', 'cleabs,nature,usage_1,hauteur,nombre_d_etages,materiaux_des_murs,materiaux_de_la_toiture,construction_legere', x0, z0, x0 + BLOC, z0 + BLOC, 4000); } catch (e) { if (k > 1) throw e; await attendre(1500 * (k + 1)); } } };
+  const relancerMaisons = async (b, x0, z0) => {   // le serveur n'a pas répondu : on redemande jusqu'à les avoir
+    for (let k = 0; k < 20 && !b.mort; k++) { await attendre(8000); try { const L = await maisons(x0, z0); if (b.mort) return; b.bat = L.filter(f => { const q = f.anneaux[0][0]; return q[0] >= x0 && q[0] < x0 + BLOC && q[1] >= z0 && q[1] < z0 + BLOC; }); for (const f of b.bat) f.route = Math.min(...f.anneaux[0].map(k => p.proche(k[0], k[1]).d)); if (b.maillage) groupe.remove(b.maillage); b.manque = false; b.groupes = b.lots = null; b.ebauche = 0; b.construit = false; return; } catch { /* on réessaie */ } }
+  };
   const chargerPave = async (bi, bj) => {
     const cle = bi + ',' + bj, b = { bi, bj, pret: false, mort: false, maillage: null, masque: null, mnt: null, mnh: null, arbres: null, canopee: null }; pave.set(cle, b);
-    const x0 = bi * BLOC, z0 = bj * BLOC, [bois, bat, mnt, mnh] = await Promise.all([bdTopo(p, 'zone_de_vegetation', 'nature', x0, z0, x0 + BLOC, z0 + BLOC, 1500).catch(() => []), bdTopo(p, 'batiment', 'cleabs,nature,usage_1,hauteur,nombre_d_etages,materiaux_des_murs,materiaux_de_la_toiture,construction_legere', x0, z0, x0 + BLOC, z0 + BLOC, 4000).catch(() => []), lidar(p, 'MNT', x0, z0, BLOC, NT).catch(() => null), lidar(p, 'MNH', x0, z0, BLOC, NH).catch(() => null)]);
+    const x0 = bi * BLOC, z0 = bj * BLOC, [bois, bat, mnt, mnh] = await Promise.all([bdTopo(p, 'zone_de_vegetation', 'nature', x0, z0, x0 + BLOC, z0 + BLOC, 1500).catch(() => []), maisons(x0, z0).catch(() => { b.manque = true; return []; }), lidar(p, 'MNT', x0, z0, BLOC, NT).catch(() => null), lidar(p, 'MNH', x0, z0, BLOC, NH).catch(() => null)]);
     if (b.mort) return;
     const c = document.createElement('canvas'); c.width = c.height = nM; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / PAS_M, 0, 0, 1 / PAS_M, -x0 / PAS_M, -z0 / PAS_M);
     for (const f of bois) { const e = essence(f.nature || ''); if (!e) continue; x.fillStyle = `rgb(${e * 40},0,0)`; x.beginPath(); for (const a of f.anneaux) { a.forEach((q, i) => i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])); x.closePath(); } x.fill('evenodd'); }
@@ -1489,9 +1533,11 @@ function construireMonde(p, geo) {
     if (mnh) { await attendre(0); reperer(b, mnh, bat, x0, z0); }
     b.pret = true; b.laser = [];
     // Toits proches de la route : relevé laser fin (70 cm), par petits rectangles
-    const lots = new Map(); for (const f of b.bat) { const A = f.anneaux[0], q = A[0]; f.route = Math.min(...A.map(k => p.proche(k[0], k[1]).d)); if (f.route > 58 || !mnt) continue; const k = Math.floor(q[0] / 110) + ',' + Math.floor(q[1] / 110), [a, c, d, e] = cadre(A), L = lots.get(k) || [1e9, -1e9, 1e9, -1e9]; lots.set(k, [Math.min(L[0], a), Math.max(L[1], c), Math.min(L[2], d), Math.max(L[3], e)]); }
+    for (const f of b.bat) f.route = Math.min(...f.anneaux[0].map(k => p.proche(k[0], k[1]).d)); b.routesPretes = true;
+    const lots = new Map(); for (const f of b.bat) { const A = f.anneaux[0], q = A[0]; if (f.route > 58 || !mnt) continue; const k = Math.floor(q[0] / 110) + ',' + Math.floor(q[1] / 110), [a, c, d, e] = cadre(A), L = lots.get(k) || [1e9, -1e9, 1e9, -1e9]; lots.set(k, [Math.min(L[0], a), Math.max(L[1], c), Math.min(L[2], d), Math.max(L[3], e)]); }
     await Promise.all([...lots.values()].map(L => { const a = L[0] - 4, c = L[2] - 4, l = L[1] - L[0] + 8, h = L[3] - L[2] + 8, n = Math.min(400, Math.ceil(l / .7)), m = Math.min(400, Math.ceil(h / .7)); return lidar(p, 'MNS', a, c, l, n, h, m).then(T => b.laser.push({ a, c, l, h, n, m, T }), () => {}); }));
     b.toitsPrets = true;
+    if (b.manque) relancerMaisons(b, x0, z0);
   };
   // Repère chaque arbre dans le relevé laser : un sommet local = un arbre, avec sa hauteur et sa largeur
   const reperer = (b, mnh, bat, x0, z0) => {
@@ -1512,18 +1558,25 @@ function construireMonde(p, geo) {
     }
   };
   const paveDe = t => pave.get(Math.floor(t.i / 4) + ',' + Math.floor(t.j / 4));
+  // Toutes les chaussées du secteur, pour ne jamais y planter d'arbre
+  const chaussees = new Map(); for (const o of p.routes || []) if (!o.chemin) for (let k = 0; k + 1 < o.ligne.length; k++) { const [ax, az] = o.ligne[k], [bx, bz] = o.ligne[k + 1], l = Math.hypot(bx - ax, bz - az), g = [ax, az, bx - ax, bz - az, Math.max(4, o.largeur || 5) / 2], vus = new Set(); for (let q = 0; q <= l + 10; q += 10) { const u = Math.min(1, q / (l || 1)), c = Math.floor((ax + g[2] * u) / 20) + ',' + Math.floor((az + g[3] * u) / 20); if (!vus.has(c)) { vus.add(c); if (!chaussees.has(c)) chaussees.set(c, []); chaussees.get(c).push(g); } } }
+  const bordRoute = (x, z) => { let m = 1e9; const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, ex, ez, q] of chaussees.get((i + a) + ',' + (j + b)) || []) { const u = borne(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); m = Math.min(m, Math.hypot(ax + ex * u - x, az + ez * u - z) - q); } return m; };   // distance au bord de la chaussée la plus proche
   const planterReel = (t, b) => {   // liste des arbres : [x, y, z, rayon, hauteur, modèle, rotation, clarté, teinte]
     const h = suiteHasard(t.i * 7919 + t.j * 104729 + 17), liste = [];
     const naturel = (x, z) => b.masque[borne(Math.floor((z - b.bj * BLOC) / PAS_M), 0, nM - 1) * nM + borne(Math.floor((x - b.bi * BLOC) / PAS_M), 0, nM - 1)];
     const poser = (x, z, H, R, m) => {
-      const r = p.proche(x, z), d = r.d, q = p.demi[r.i]; if (d < 60 && d < q + (H < 7 ? R * .8 + .3 : 1.1)) return; if (dansLac(x, z)) return;
-      const nom = H < 3.2 ? 'buisson' : h() < [H > 12 && R / H < .17 ? .5 : .04, .93, .05, .5, .06, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
-      liste.push([x, solFin(x, z) - .12, z, nom === 'sapin' ? borne(R, H * .13, H * .24) : nom === 'buisson' ? Math.max(R, H * .45) : borne(R, H * .2, H * .5), H, nom, h() * 6.283, .88 + h() * .24, null]);
+      const r = p.proche(x, z), d = r.d, libre = Math.min(d < 60 ? d - p.demi[r.i] : 1e9, bordRoute(x, z)), a = h(); if (libre < 1.2 || dansLac(x, z)) return;
+      // Loin de la route : presque rien. Près de la route : la moitié des arbres, et des arbustes à la place des autres
+      let buisson = H < 5; if (!(d < 60)) { if (H < 9 || a > .06 * ARBRES) return; R *= 1.35; } else if (!buisson && a > (d < 22 ? .55 : .38) * ARBRES) { if (d > 45) return; buisson = true; }
+      else if (!buisson && d < 45 && h() < .45) { const t = h() * 6.283, l = R * .5 + 1.2 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.6, 1, m); }   // un arbuste au pied de l'arbre
+      if (buisson) { H = Math.min(H, .9 + h() * 1.5); R = borne(H * (.55 + h() * .3), .6, 1.7); if (libre < R + .4) return; }
+      let nom = buisson ? 'buisson' : h() < [H > 12 && R / H < .17 ? .22 : .02, .9, .03, .35, .03, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
+      const large = nom === 'sapin' ? borne(R, H * .13, H * .24) : nom === 'buisson' ? R : borne(R, H * .2, H * .5); if (nom === 'sapin' && libre < large + .8) return; if (nom !== 'sapin' && !buisson && libre < (H < 10 ? large * .85 + .4 : 1.8)) return;   // aucune branche sur la route
+      liste.push([x, solFin(x, z) - .12, z, large, H, nom, h() * 6.283, .88 + h() * .24, null]);
     };
     if (b.arbres) {
       for (const [x, z, H, R] of b.arbres[(t.j - b.bj * 4) * 4 + t.i - b.bi * 4]) {
-        const d = p.proche(x, z).d, dense = d > 59 && H > 7; if (dense && h() > .42) continue;   // loin de la route : un arbre sur deux, un peu plus large
-        poser(x, z, H, dense ? R * 1.4 : R, naturel(x, z));
+        poser(x, z, H, R, naturel(x, z));
       }
     } else {   // pas de LiDAR ici : forêts de la carte
       const n = Math.round(TUILE / 5.4), e = TUILE / n;
@@ -1637,6 +1690,7 @@ function construireMonde(p, geo) {
     aRefaire = false;
   };
   const voisinsPrets = (x0, z0, x1, z1) => { for (let j = Math.floor(z0 / BLOC); j <= Math.floor(z1 / BLOC); j++) for (let i = Math.floor(x0 / BLOC); i <= Math.floor(x1 / BLOC); i++) if (!pave.get(i + ',' + j)?.pret) return false; return true; };
+  const voisinsEnRoute = b => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const q = pave.get((b.bi + i) + ',' + (b.bj + j)); if (q && !q.pret) return true; } return false; };   // un secteur voisin encore en téléchargement
   const finir = t => {   // le LiDAR du secteur est là : sol précis, arbres à leur place
     const b = paveDe(t), x = t.i * TUILE, z = t.j * TUILE;
     if (b.canopee) { t.bois.canopee.value = b.canopee; t.bois.zone.value.set(b.bi * BLOC, b.bj * BLOC, BLOC, 0); }
@@ -1667,7 +1721,8 @@ function construireMonde(p, geo) {
     if (geo && !aFaire.length) {   // plante les arbres dès que la forêt du secteur est arrivée
       const L = [...tuiles.values()].filter(t => !t.mort && (!t.objets || (!t.fini && t.eloignement <= 1))).sort((a, b) => a.eloignement - b.eloignement); let fait = false;
       for (const t of L) { const x = t.i * TUILE, z = t.j * TUILE; if (!voisinsPrets(x - 62, z - 62, x + TUILE + 62, z + TUILE + 62)) continue; finir(t); fait = true; if (!toutDeSuite) break; }
-      if (!fait || toutDeSuite) for (const b of pave.values()) if (b.toitsPrets && !b.construit && voisinsPrets(b.bi * BLOC - 40, b.bj * BLOC - 40, (b.bi + 1) * BLOC + 40, (b.bj + 1) * BLOC + 40)) {
+      if (!fait || toutDeSuite) for (const b of [...pave.values()].sort((u, v) => Math.hypot((u.bi + .5) * BLOC - x, (u.bj + .5) * BLOC - z) - Math.hypot((v.bi + .5) * BLOC - x, (v.bj + .5) * BLOC - z))) if (b.routesPretes && !b.ebauche && !toutDeSuite && !voisinsEnRoute(b)) { b.ebauche = 1; b.partiel = !voisinsPrets(b.bi * BLOC - 40, b.bj * BLOC - 40, (b.bi + 1) * BLOC + 40, (b.bj + 1) * BLOC + 40); batir(b, false, true).catch(e => console.warn('Maisons :', e.message)); break; }
+        else if (b.toitsPrets && !b.construit && (b.ebauche === 2 || toutDeSuite) && voisinsPrets(b.bi * BLOC - 40, b.bj * BLOC - 40, (b.bi + 1) * BLOC + 40, (b.bj + 1) * BLOC + 40)) {
         if (!toutDeSuite && !b.bat.every(f => { const q = f.anneaux[0][0], t = tuiles.get(Math.floor(q[0] / TUILE) + ',' + Math.floor(q[1] / TUILE)); return !t || t.pix || t.normale === undefined; }) && (b.essais = (b.essais || 0) + 1) < 400) continue;   // on attend la photo pour la couleur des toits
         b.construit = true; batir(b, toutDeSuite); if (!toutDeSuite) break; }
     }
@@ -1707,7 +1762,7 @@ function volume(sections, materiau) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
   return poser(geo, materiau);
 }
-const mPeau = mat(TENUE.peau, .6), mCuissard = mat(TENUE.cuissard, .62), mHaut = mat(TENUE.maillotHaut, .75), mChaussette = mat(TENUE.chaussettes, .9), mChaussure = mat(TENUE.chaussures, .3);
+const mPeau = mat(TENUE.peau, .6), mBras = mat(TENUE.peau, .6), mJambe = mat(TENUE.peau, .6), mCuissard = mat(TENUE.cuissard, .62), mHaut = mat(TENUE.maillotHaut, .75), mChaussette = mat(TENUE.chaussettes, .9), mChaussure = mat(TENUE.chaussures, .3);
 const mCadre = mat(TENUE.velo, .28, { metalness: .25 }), mTouche = mat(TENUE.veloTouche, .3), mNoir = mat('#17191c', .7), mPneu = mat('#1b1c1e', .95), mMetal = mat('#9aa1a7', .3, { metalness: .6 }), mCasque = mat(TENUE.casque, .3), mCasque2 = mat(TENUE.casqueTouche, .3);
 // Tenue du club : dégradé vert vers noir, nom sur les côtés et dans le dos, un bord bleu et un bord jaune
 const ecrireClub = (x, texte, cx, cy, long, haut, angle, serre = 1) => {   // texte blanc de longueur et hauteur données (serre : corrige l'étirement de la toile)
@@ -1761,11 +1816,14 @@ for (const c of [-1, 1]) {
   const ep = V(c * .158, 1.365, .185), co = V(c * .222, 1.155, .3), ma = V(c * .2, 1.022, .5);
   boule(.0655, mHaut, ep.clone().add(V(-c * .008, -.004, 0)), 1, .92, 1.08);
   relier(membre([[0, .066], [.35, .06], [.8, .05], [1, .046]], mHaut), ep, ep.clone().lerp(co, .78)); relier(membre([[0, .0545], [.5, .0525], [1, .0485]], mBord[c]), ep.clone().lerp(co, .6), ep.clone().lerp(co, .79));
-  relier(membre([[0, .045], [.6, .042], [1, .038]], mPeau), ep.clone().lerp(co, .7), co); boule(.039, mPeau, co);
-  relier(membre([[0, .037], [.25, .042], [.7, .03], [1, .024]], mPeau), co, ma); const main = boule(.036, mNoir, ma.clone().add(V(0, -.002, .025)), .85, .75, 1.4); main.rotation.x = -.3;
+  relier(membre([[0, .045], [.6, .042], [1, .038]], mBras), ep.clone().lerp(co, .7), co); boule(.039, mBras, co);
+  relier(membre([[0, .037], [.25, .042], [.7, .03], [1, .024]], mBras), co, ma); const main = boule(.036, mNoir, ma.clone().add(V(0, -.002, .025)), .85, .75, 1.4); main.rotation.x = -.3;
 }
 relier(membre([[0, .06], [.5, .052], [1, .053]], mPeau), V(0, 1.42, .27), V(0, 1.52, .345));
 boule(.09, mPeau, V(0, 1.565, .375), .88, 1.12, 1); boule(.091, mat('#3a2a20', .95), V(0, 1.578, .362), .92, .98, .98); boule(.05, mNoir, V(0, 1.575, .44), 1.5, .5, .7);   // tête, lunettes
+// En automne et en hiver : manches longues, jambières et chaussettes noires
+let tenueFroide = null;
+function habiller(saison) { const f = saison === 'hiver' || saison === 'automne'; if (f === tenueFroide) return; tenueFroide = f; for (const m of [mBras, mJambe]) { m.color.set(f ? '#111216' : TENUE.peau); m.roughness = f ? .78 : .6; } mChaussette.color.set(f ? '#111216' : TENUE.chaussettes); }
 // Casque aéro : coque lisse et arrondie, trois petites prises d'air devant, deux sorties derrière
 const mCoque = mat(TENUE.casque, .2, { metalness: .03 }), mCreux = mat('#0d0f11', .55);
 const FORME = [[1.59, .19, .02, .012], [1.594, .197, .052, .045], [1.603, .22, .079, .074], [1.613, .265, .098, .1], [1.618, .325, .1065, .1125], [1.617, .385, .104, .109], [1.61, .435, .092, .094], [1.602, .47, .073, .07], [1.597, .492, .047, .042], [1.594, .502, .014, .012]];
@@ -1780,8 +1838,8 @@ for (const c of [-1, 1]) {
 }
 boule(.011, mat(TENUE.casqueTouche, .4), V(0, 1.583, .193), 1.3, 1, .5);   // molette de réglage
 const jambes = [-1, 1].map(c => ({
-  c, cuisse: membre([[0, .088], [.2, .092], [.55, .078], [1, .06]], mCuisse), bord: membre([[0, .0672], [.5, .0645], [1, .0615]], mBordCuisse[c]), bas: membre([[0, .06], [.5, .053], [1, .05]], mPeau),
-  genou: boule(.05, mPeau, V(0, 0, 0)), mollet: membre([[0, .047], [.14, .05], [.32, .058], [.6, .042], [1, .031]], mPeau), chaussette: membre([[0, .041], [.1, .042], [.6, .035], [1, .035]], mChaussette),
+  c, cuisse: membre([[0, .088], [.2, .092], [.55, .078], [1, .06]], mCuisse), bord: membre([[0, .0672], [.5, .0645], [1, .0615]], mBordCuisse[c]), bas: membre([[0, .06], [.5, .053], [1, .05]], mJambe),
+  genou: boule(.05, mJambe, V(0, 0, 0)), mollet: membre([[0, .047], [.14, .05], [.32, .058], [.6, .042], [1, .031]], mJambe), chaussette: membre([[0, .041], [.1, .042], [.6, .035], [1, .035]], mChaussette),
   pied: (() => { const g = new THREE.Group(); corps.add(g); const a = poser(new THREE.SphereGeometry(.05, 20, 14), mChaussure, V(0, .012, .02), g); a.scale.set(.78, .72, 2.55); const b = poser(new THREE.SphereGeometry(.045, 16, 12), mChaussure, V(0, .03, -.06), g); b.scale.set(.8, 1.05, 1.1); const e = poser(new THREE.BoxGeometry(.068, .012, .235), mNoir, V(0, -.024, .02), g); return g; })(),
   manivelle: membre([[0, .016], [.5, .011], [1, .013]], mNoir), pedale: poser(new THREE.BoxGeometry(.07, .014, .06), mNoir),
 }));
@@ -1967,7 +2025,7 @@ const son = (() => {
       const air = boucle(rose, pan, filtre('bandpass', 850, .5)); return { pan: pan.pan, g: g.gain, f: f.frequency, o: o.frequency, o2: o2.frequency, air: air.g };
     });
   }
-  const reveiller = () => { if (mode === 'muet') return; try { creer(); if (ctx && ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume().catch(() => {}); } catch (e) { console.warn('Son indisponible :', e.message); ctx = N = null; } };
+  const reveiller = () => { if (mode === 'muet') return; try { creer(); chargerFoules(); if (ctx && ctx.state !== 'running' && document.visibilityState === 'visible') ctx.resume().catch(() => {}); } catch (e) { console.warn('Son indisponible :', e.message); ctx = N = null; } };
   addEventListener('pointerup', reveiller); addEventListener('keydown', reveiller);   // Chrome n'autorise le son qu'après un appui
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.visibilityState === 'hidden') { taire(); annuler(); ctx.suspend().catch(() => {}); } else reveiller(); });
   const etiquette = () => { $('bSon').replaceChildren(MODES[mode][0], Object.assign(document.createElement('small'), { textContent: MODES[mode][1] })); };
@@ -2018,23 +2076,29 @@ const son = (() => {
       t += 1.15 + alea(-.03, .03);
     }
   }
-  // Encouragements : phrases dites par la voix française de la tablette, jamais deux fois de suite la même
-  const PHRASES = {
-    toujours: ['Allez, allez, allez !', 'Allez Voiron !', 'Bravo !', 'Vas-y !', 'Courage !', 'Super, continue !', 'Allez champion !', 'C’est bien, ça !', 'Ouais, bravo !', 'Allez, lâche rien !', 'Bien joué !', 'Allez l’U.C. Voiron !', 'Magnifique !', 'Hop hop hop !', 'On est avec toi !'],
-    montee: ['Allez, ça monte !', 'Encore un effort !', 'Tiens bon !', 'Relance, relance !', 'Le sommet est tout près !', 'Appuie, appuie !', 'Ça passe, ça passe !'],
-    vite: ['Oh là là, quelle allure !', 'Il est rapide, lui !', 'Quelle vitesse !', 'Fonce !', 'Waouh !'],
-    meteo: ['Bravo, avec ce temps !', 'Quel courage, par ce temps !'], nuit: ['Même la nuit, bravo !', 'Bonne route !'],
-  };
-  let dites = [], voix = []; const lireVoix = () => { try { voix = speechSynthesis.getVoices().filter(v => /^fr/i.test(v.lang)); const f = voix.filter(v => /FR$/i.test(v.lang)); if (f.length) voix = f; } catch { voix = []; } }; if ('speechSynthesis' in window) { lireVoix(); speechSynthesis.addEventListener?.('voiceschanged', lireVoix); }
-  function parler(nb) {
-    if (!('speechSynthesis' in window)) return; if (!voix.length) lireVoix(); if (!voix.length || speechSynthesis.speaking) return;
-    const E = meteo.etat, pente = parcours.pente[Math.floor((etat.metres % parcours.L) / parcours.pas) % parcours.N], L = [...PHRASES.toujours]; if (pente > .035) L.push(...PHRASES.montee, ...PHRASES.montee); else if (etat.vitesse > 9.7) L.push(...PHRASES.vite, ...PHRASES.vite); if (E.pluie > .3 || E.neige > .3) L.push(...PHRASES.meteo, ...PHRASES.meteo); if (heures.nuit > .6) L.push(...PHRASES.nuit, ...PHRASES.nuit);
-    for (let i = 0; i < nb; i++) {
-      const R = L.filter(p => !dites.includes(p)), p = R[Math.random() * R.length | 0]; dites.push(p); if (dites.length > 10) dites.shift();
-      const u = new SpeechSynthesisUtterance(p); u.voice = voix[Math.random() * voix.length | 0]; u.lang = u.voice.lang; u.pitch = alea(.8, 1.35); u.rate = alea(1.02, 1.22); u.volume = Math.min(1, alea(.65, .9) * VOLUME.public); speechSynthesis.speak(u);
-    }
+  // Foule : vrais enregistrements libres de droits (Wikimedia Commons), chargés une seule fois
+  const CM = 'https://upload.wikimedia.org/wikipedia/commons/transcoded/', FOULES = [
+    { url: CM + 'a/a8/Clapping_hurray.ogg/Clapping_hurray.ogg.mp3', poids: 5, petit: 5 },   // applaudissements et cris de joie, starlite, domaine public
+    { url: CM + '4/4e/Clapping_for_Carers_in_Oxford%2C_April_2020.opus/Clapping_for_Carers_in_Oxford%2C_April_2020.opus.mp3', poids: 2, petit: 3 },   // applaudissements dans la rue, Pierre Marshall, CC0
+    { url: CM + '9/94/F1-Race-Crowd-Applause-Air-Horns.wav/F1-Race-Crowd-Applause-Air-Horns.wav.mp3', poids: 3, petit: 0 },   // public d'un Grand Prix, WebbFilmsUK, CC BY 4.0
+  ];
+  let fouleDemandee = false, enCours = null, derniere = null;
+  function chargerFoules() {
+    if (fouleDemandee || !ctx) return; fouleDemandee = true;
+    for (const f of FOULES) telecharger(f.url, q => q.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => {   // même volume pour tous, silences du début et de la fin retirés
+      const d = b.getChannelData(0), pas = Math.floor(b.sampleRate * .1), E = []; for (let i = 0; i + pas < d.length; i += pas) { let q = 0; for (let j = 0; j < pas; j += 4) q += d[i + j] ** 2; E.push(Math.sqrt(q / (pas / 4))); }
+      const T = [...E].sort((x, y) => x - y), fort = T[Math.floor(T.length * .8)] || .1; let i0 = 0, i1 = E.length - 1; while (i0 < i1 && E[i0] < fort * .25) i0++; while (i1 > i0 && E[i1] < fort * .25) i1--;
+      if ((i1 - i0) * .1 < 2) return; f.debut = i0 * .1; f.fin = i1 * .1; f.gain = Math.min(8, .16 / fort); f.son = b;
+    }).catch(e => console.warn('Son de foule indisponible :', e.message));
   }
-  const taire = () => { try { window.speechSynthesis?.cancel(); } catch { /* rien à couper */ } };
+  function foule(n, cote, v) {   // la clameur monte quand tu approches, puis s'éloigne derrière toi
+    const L = FOULES.filter(f => f.son), P = L.filter(f => f !== derniere || L.length === 1), k = n < 4 ? 'petit' : 'poids'; if (!L.length) return false;
+    let q = Math.random() * P.reduce((x, f) => x + f[k], 0), f = P.find(f => (q -= f[k]) < 0) || P[0]; derniere = f; taire();
+    const t = ctx.currentTime + .05, avant = borne(42 / Math.max(1.5, etat.vitesse), 2.5, 9), apres = Math.min(5, avant * .8) + 1.2, max = v * f.gain * (n < 4 ? .75 : 1), c = ctx.createBufferSource(), g = gain(0), l = f.fin - f.debut;
+    c.buffer = f.son; c.loop = true; c.loopStart = f.debut; c.loopEnd = f.fin; c.playbackRate.value = alea(.96, 1.05); g.gain.setValueAtTime(max * .03, t); g.gain.exponentialRampToValueAtTime(max, t + avant); g.gain.setValueAtTime(max, t + avant + .4); g.gain.exponentialRampToValueAtTime(max * .02, t + avant + .4 + apres);
+    c.connect(g); placer(g, cote * .7); c.start(t, f.debut + (l > avant + apres + 3 ? alea(0, l - avant - apres - 1) : 0)); c.stop(t + avant + apres + .5); enCours = { c, g }; return true;
+  }
+  const taire = () => { if (!enCours) return; const { c, g } = enCours; enCours = null; try { g.gain.cancelScheduledValues(0); g.gain.setTargetAtTime(0, ctx.currentTime, .08); c.stop(ctx.currentTime + .5); } catch { /* déjà fini */ } };
   function applaudir(t0, n, duree, v) {   // chaque personne a son rythme, sa place et son timbre
     const sr = ctx.sampleRate, b = ctx.createBuffer(2, Math.ceil(sr * duree), sr), G = b.getChannelData(0), D = b.getChannelData(1);
     for (let p = 0; p < n; p++) {
@@ -2046,15 +2110,9 @@ const son = (() => {
     }
     const c = ctx.createBufferSource(), g = gain(v); c.buffer = b; c.connect(filtre('highpass', 420, .5)).connect(filtre('lowpass', 6500, .5)).connect(g); g.connect(N.ambiance); c.start(t0);
   }
-  function siffler(t, v, cote) {   // sifflet avec les doigts
-    const o = ctx.createOscillator(), e = gain(0), f = alea(1900, 2400); o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.45, t + .13); o.frequency.setValueAtTime(f * 1.45, t + .2); o.frequency.linearRampToValueAtTime(f * .85, t + .5);
-    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + .04); e.gain.setValueAtTime(v, t + .3); e.gain.linearRampToValueAtTime(0, t + .52); o.connect(e); placer(e, cote); o.start(t); o.stop(t + .55);
-  }
   function encourager(n, cote) {
     if (!actif() || ctx.state !== 'running' || mode !== 'tout' || !(VOLUME.public > 0)) return; const t = ctx.currentTime + .05, v = VOLUME.public, duree = alea(5, 7.5);
-    applaudir(t, Math.max(3, Math.min(9, n + 2)), duree, .62 * v); if (n > 2 && Math.random() < .45) siffler(t + alea(1, 4), .05 * v, cote);
-    if (n > 3 && Math.random() < .35) for (let q = t + .3; q < t + 4.5; q += .23 * alea(.95, 1.06)) for (const [f, a] of [[1180, .035], [1765, .024], [2590, .012]]) { const o = ctx.createOscillator(), e = gain(0); o.frequency.value = f; e.gain.setValueAtTime(a * v, q); e.gain.exponentialRampToValueAtTime(.0005, q + .2); o.connect(e); placer(e, cote); o.start(q); o.stop(q + .21); }
-    if (Math.random() < .8) parler(n > 2 && Math.random() < .55 ? 2 : 1);   // parfois, ils applaudissent seulement
+    if (!foule(n, cote, v)) applaudir(t, Math.max(3, Math.min(9, n + 2)), duree, .62 * v);   // sans Internet : applaudissements fabriqués
   }
   function distanceLac(x, z) {
     if (!monde.lacs?.length) { if (monde.geo) return 1e9; const { A, B, rayon } = monde.lac, a = B[0] - A[0], b = B[1] - A[1], t = borne(((x - A[0]) * a + (z - A[1]) * b) / (a * a + b * b), 0, 1); return Math.hypot(A[0] + a * t - x, A[1] + b * t - z) - rayon; }
@@ -2085,7 +2143,8 @@ const son = (() => {
   }
   // Dans le menu, l'ambiance s'arrête
   new MutationObserver(() => { if (N && !$('accueil').hidden) { taire(); regler(true); } }).observe($('accueil'), { attributes: true, attributeFilter: ['hidden'] });
-  return { suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager };
+  const couper = () => { taire(); annuler(); ctx?.suspend().catch(() => {}); };
+  return { couper, FOULES, suivre, compter, depart, fin, get etat() { return { mode, ctx: ctx?.state, presLac, prevu }; }, get noeuds() { return { ctx, ...N }; }, cloches, oiseau, encourager };
 })();
 
 /* =====================================================================
@@ -2137,6 +2196,7 @@ const heures = (() => {
     return borne((SEANCE.slice(0, w.bloc).reduce((x, y) => x + y.duree, 0) + w.ecoule) / DUREE, 0, 1);
   }
   function avancer(dt, E, HZ, ZN, saison) {
+    habiller(saison);
     let m = photos.force > .4 ? 'jour' : mode, dec = { hiver: -22, printemps: 6, ete: 22, automne: -6 }[saison] * RAD, but;
     if (m === 'reelle') { const d = new Date(), j = (d - new Date(d.getFullYear(), 0, 1)) / 864e5; dec = -23.44 * Math.cos((j + 10) / 365.25 * 6.2832) * RAD; const B = (j - 81) / 365 * 6.2832; but = d.getUTCHours() + d.getUTCMinutes() / 60 + 5.55 / 15 + (9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B)) / 60; }
     else { const l = lever(dec), c = 24 - l; but = m === 'sortie' ? melange(l - .35, c + 1.1, progression()) : m === 'aube' ? l + .28 : m === 'soir' ? c - .3 : m === 'nuit' ? 22.6 : 15; }
@@ -2198,7 +2258,7 @@ const trafic = (() => {
   // Autres cyclistes : mêmes formes que toi, allégées, avec d'autres couleurs
   const MAILLOTS = ['#d8432f', '#2f6fd0', '#f2c230', '#e9ecee', '#8a3fa0', '#f07a2a'];
   function autreCycliste() {
-    const c = choisir(MAILLOTS); let o = reserve.find(q => q.type === 'velo' && q.c === c && q.libre); if (o) { o.libre = false; return o; }
+    const c = choisir(MAILLOTS); let o = reserve.find(q => q.type === 'velo' && q.c === c && q.froid === tenueFroide && q.libre); if (o) { o.libre = false; return o; }
     corps.updateMatrixWorld(true); const inv = corps.matrixWorld.clone().invert(), mobiles = new Set(jambes.flatMap(j => [...Object.values(j).filter(q => q?.isObject3D)])), g = new THREE.Group(), copies = new Map(), fixes = [];
     const teinte = m => m.map === texMaillot || m === mHaut ? c : m === mCuisse || m === mCuissard ? '#15181d' : m === mCoque ? choisir(['#f4f6f8', '#22262b', c]) : Object.values(mBord).includes(m) ? c : '#' + m.color.getHexString();
     const couleurDe = new Map(), coul = m => { if (!couleurDe.has(m)) couleurDe.set(m, teinte(m)); return couleurDe.get(m); };
@@ -2208,7 +2268,7 @@ const trafic = (() => {
     const tours = roues.map(q => { const L = []; cuire(q, q.matrixWorld.clone().invert(), L); const m = new THREE.Mesh(fusionner(L), mCarrosserie); m.position.copy(q.position); g.add(m); return m; });
     for (const o of mobiles) { let m; if (o.isMesh) m = new THREE.Mesh(o.geometry, new THREE.MeshStandardMaterial({ color: coul(o.material), roughness: .7 })); else { const L = []; cuire(o, o.matrixWorld.clone().invert(), L); m = new THREE.Mesh(fusionner(L), mCarrosserie); } m.castShadow = true; g.add(m); copies.set(o, m); }
     const J = jambes.map(j => Object.fromEntries(Object.entries(j).map(([k, q]) => [k, copies.get(q) || q]))); scene.add(g); heures.equiper(g, 0, .56, -.3, .86, .5, 9);
-    o = { type: 'velo', c, g, J, tours, long: 1.8, lourd: 0, velo: true, libre: false }; reserve.push(o); return o;
+    o = { type: 'velo', c, froid: tenueFroide, g, J, tours, long: 1.8, lourd: 0, velo: true, libre: false }; reserve.push(o); return o;
   }
   const ranger = v => { v.o.g.visible = false; v.o.libre = true; }, vider = () => { actifs.splice(0).forEach(ranger); };
   const A = V(0, 0, 0), B = V(0, 0, 0), ici = (p, s) => p.demi[Math.floor((((s % p.L) + p.L) % p.L) / p.pas) % p.N], reel = (p, s) => p.vraie[Math.floor((((s % p.L) + p.L) % p.L) / p.pas) % p.N];
@@ -2337,7 +2397,7 @@ function montrerArche(watts, nom, couleur) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v20';
+const VERSION = 'v22';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -2452,7 +2512,7 @@ async function reconnecter(a, preparer) {
     if (a.essai !== essai) return;
     try { await brancher(a, preparer); return; } catch { if (a.essai !== essai) return; }
   }
-  afficher(a, 'erreur', 'Perdu, touche pour relier');
+  afficher(a, 'erreur', 'Perdu, touche pour relier'); message('Un capteur est déconnecté : appuie sur « Menu », puis touche-le pour le relier.', 7000);
 }
 for (const [a, preparer, options] of fiches) {
   let confirmation = 0;
@@ -2851,6 +2911,19 @@ function majResume() {
 }
 function ouvrirMenu() { if (w.phase === 'marche') $('demarrer').onclick(); garderSortie(); $('bilan').hidden = true; $('accueil').hidden = false; majResume(); }
 $('menu').onclick = $('bilanMenu').onclick = ouvrirMenu;
+// Arrêter la sortie : on enregistre, on libère le Kickr et on revient à l'écran principal
+$('arreter').onclick = () => { $('finDemande').hidden = false; }; $('finNon').onclick = () => { $('finDemande').hidden = true; };
+$('finOui').onclick = async () => {
+  $('finDemande').hidden = true; const gardee = sortie?.points.length >= 10; terminer(); $('bilan').hidden = true; await garderSortie();
+  etat.vitesse = etat.metres = etat.simu = 0; $('curseur').value = 0; $('curseur').dispatchEvent(new Event('input')); nouvelleSortie(); etat.parcouru = w.metres0 = 0;
+  $('accueil').hidden = false; majResume(); message(gardee ? 'Sortie terminée et gardée dans « Mes sorties ».' : 'Sortie terminée. Trop courte pour être gardée.', 3500);
+};
+// Fermer l'application : tout couper proprement, puis fermer la fenêtre si la tablette l'autorise
+$('quitter').onclick = async () => {
+  await garderSortie(); libererEcran(); for (const a of [kickr, pedales, cardio]) { a.volontaire = true; a.essai++; a.pret = false; try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ } afficher(a, '', 'Connecter'); } ftms.point = null;
+  $('adieu').hidden = false; son.couper(); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* sans importance */ } window.close();
+};
+$('revenir').onclick = () => { $('adieu').hidden = true; };
 for (const b of document.querySelectorAll('[data-ble]')) b.onclick = () => $(b.dataset.ble).onclick();
 
 let depart = false;
