@@ -1473,6 +1473,13 @@ function construireMonde(p, geo) {
   const EGLISES = [
     { nom: 'Saint-Étienne-de-Crossey', t: [[45.37799, 5.647095]], w: 5.4, fut: 19, fl: 12, forme: 'octo', horloge: 1, baies: 1, mur: '#d8ccb2', crepi: 1, chaine: '#efe9da', fleche: '#3d434b', facade: [-.97, -.23], fronton: 1, toit: '#8a6a55' },
     { nom: 'Charavines', t: [[45.42799, 5.51614]], w: 6.4, fut: 27, fl: 13, forme: 'pinacles', horloge: 1, baies: 2, mur: '#cbb08c', chaine: '#b3936f', fleche: '#857d70', facade: [-.65, -.76], toit: '#8b7a63' },
+    { nom: 'Idron', t: [[43.290195, -.313335]], w: 3.9, fut: 15.5, fl: 7.5, forme: 'beffroi', horloge: 1, baies: 1, mur: '#d9d0bd', crepi: 1, chaine: '#b9ad97', fleche: '#4b5058', facade: [.867, .5], toit: '#565b62',
+      // volumes relevés sur la photo aérienne, en mètres depuis le clocher : [vers la façade, de côté] ; toits = pentes [a, b, hauteur]
+      contour: [[24.1, -4.5], [24.1, 5.7], [14, 5.7], [14, 8.9], [8.7, 8.9], [8.7, 9.7], [1.15, 9.7], [1.15, 2.9], [1.3, -1.7], [4.2, -4.5], [8.6, -4.5], [8.6, -7.6], [14.1, -7.6], [14.1, -4.5]], faite: [[8, .6], [12, .6], [16, .6], [20, .6]], faiteH: 13.4,
+      corps: [{ P: [[24.1, -4.5], [24.1, 5.7], [4.2, 5.7], [1.3, 2.9], [1.3, -1.7], [4.2, -4.5]], T: [[0, 1.1, 12.75], [0, -1.1, 14.07], [1.3, 0, 6.1]] }, { P: [[1.15, 4.2], [8.7, 4.2], [8.7, 9.7], [1.15, 9.7]], T: [[.95, 0, 4.4], [-.95, 0, 13.77]] }, { P: [[8.7, 5.7], [14, 5.7], [14, 8.9], [8.7, 8.9]], T: [[0, -.5, 7.05]] }, { P: [[8.6, -7.6], [14.1, -7.6], [14.1, -3], [8.6, -3]], T: [[.95, 0, -2.97], [-.95, 0, 18.6]] }] },
+    { nom: 'Lagos', t: [[43.2094616, -.2250733]], porche: 1, w: 5.2, fut: 24, fl: 17, forme: 'pinacles', horloge: 1, baies: 2, mur: '#cfc7b6', chaine: '#e6e0d2', fleche: '#3d4249', facade: [-.875, .485], toit: '#474c54',
+      contour: [[-2, -6], [-2, 5], [-3.8, 5], [-3.8, 10.5], [-23.8, 10.5], [-23.8, 5], [-24, 5], [-27.5, 1.8], [-27.5, -2.8], [-24, -6]], faite: [[-8, -.5], [-12, -.5], [-16, -.5], [-20, -.5]], faiteH: 14.2,
+      corps: [{ P: [[-2, -6], [-2, 5], [-24, 5], [-27.5, 1.8], [-27.5, -2.8], [-24, -6]], T: [[0, .95, 14.7], [0, -.95, 13.75], [.95, 0, 35.1]] }, { P: [[-3.8, 4.9], [-3.8, 10.5], [-23.8, 10.5], [-23.8, 4.9]], T: [[0, -.51, 10.55]] }] },
     { nom: 'La Murette', t: [[45.381319, 5.541931]], w: 6, fut: 18, fl: 13, forme: 'pinacles', horloge: 0, baies: 1, mur: '#d9cdb6', crepi: 1, chaine: '#ece6d8', fleche: '#3f444c', facade: [-.97, -.25], toit: '#a2654f' },
     { nom: 'Saint-Nicolas-de-Macherin', t: [[45.3981, 5.60656]], w: 5.6, fut: 17, fl: 12, forme: 'octo', horloge: 1, baies: 1, mur: '#cdb193', crepi: 1, chaine: '#b98f6e', fleche: '#5e5148', facade: [-1, 0], toit: '#8d4e3e' },
     { nom: 'Paladru', t: [[45.475952, 5.551436]], w: 6.4, fut: 18, fl: 6.5, forme: 'pyramide', horloge: 1, baies: 2, mur: '#cdbf9f', chaine: '#d9cda9', fleche: '#3a414b', facade: [-.87, .5], toit: '#82776a' },
@@ -1499,11 +1506,19 @@ function construireMonde(p, geo) {
       const c = Math.cos(an), q = Math.sin(an), r = S.w / 2, W = (u, v, y) => [x + u * c - v * q, y, z + u * q + v * c], mur = lin(S.mur), ch = lin(S.chaine), fl = lin(S.fleche), tm = S.crepi ? 0 : 2, y1 = y0 + S.fut, got = S.forme === 'gothique';
       const boite = (d, a, e, k, m = 0) => { const C = [[-d, -d], [d, -d], [d, d], [-d, d]]; C.forEach((p, i) => { const s = C[(i + 1) % 4]; quad(W(...p, a), W(...s, a), W(...s, e), W(...p, e), k, m, 2 * d / 4, (e - a) / 4); }); quad(...C.map(p => W(...p, e)), k); quad(...C.map(p => W(...p, a)), k); };
       const pointe = (cu, cv, d, n, a, h, k, t0 = Math.PI / n) => { for (let i = 0; i < n; i++) { const A = t0 + i / n * 6.283, B = t0 + (i + 1) / n * 6.283, R = d / Math.cos(Math.PI / n); tri(W(cu + R * Math.cos(A), cv + R * Math.sin(A), a), W(cu + R * Math.cos(B), cv + R * Math.sin(B), a), W(cu, cv, a + h), k, 1, [[0, 0], [2 * d / 3.2, 0], [d / 3.2, h / 3.2]]); } };
+      if (S.forme === 'beffroi') {   // tour maçonnée, étage des cloches bardé d'ardoise en surplomb, toit pointu évasé
+        const R = r * 1.2, ya = y1 - 5; boite(r, y0 - 2, ya, mur, 0); boite(r + .1, ya - .5, ya - .15, ch); { const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; C.forEach((c, i) => { const d = C[(i + 1) % 4]; quad(W(c[0] * r, c[1] * r, ya - .15), W(d[0] * r, d[1] * r, ya - .15), W(d[0] * R, d[1] * R, ya + .5), W(c[0] * R, c[1] * R, ya + .5), fl, 1, 1.4, .3); }); } boite(R, ya + .5, y1, fl, 1);
+        for (const [nu, nv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const e = [-nv * c - nu * q, -nv * q + nu * c], n = [nu * c - nv * q, nu * q + nv * c], at = (u, y, d = .05) => { const p = W(nu * R - nv * u, nv * R + nu * u, y); return [p[0] + n[0] * d, y, p[2] + n[1] * d]; };
+          for (const u of [-R * .46, R * .46]) { quad(at(u - .5, ya + .9), at(u + .5, ya + .9), at(u + .5, ya + 2.9), at(u - .5, ya + 2.9), NOIR); for (let k = 0; k < 6; k++) quad(at(u - .5, ya + .95 + k * .33, .1), at(u + .5, ya + .95 + k * .33, .1), at(u + .5, ya + 1.15 + k * .33, .2), at(u - .5, ya + 1.15 + k * .33, .2), OMBRE); }
+          if (S.horloge) cadran(at(0, y1 - .95, 0), e, n, .72); arc([W(nu * r, nv * r, 0)[0], y0 + S.fut * .4, W(nu * r, nv * r, 0)[2]], e, n, .3, 1.5, .05, NOIR); }
+        pointe(0, 0, R + .5, 4, y1 - .05, S.fl * .34, fl, Math.PI / 4); pointe(0, 0, R * .8, 4, y1 + .1, S.fl - .1, fl, Math.PI / 4); disque([x, y1 + S.fl, z], [1, 0], [0, 1], .16, 0, NOIR, 8); croix(x, y1 + S.fl, z, 1.5); return;
+      }
       boite(r, y0 - 2, y1, mur, tm); const yb = y1 - Math.min(7.5, S.fut * .36);   // étage des cloches
       for (const y of got ? [y0 + S.fut * .32, y0 + S.fut * .55, yb - .4] : [yb - .4]) boite(r + .16, y, y + .34, ch); boite(r + .34, y1 - .4, y1 + .12, ch);
       for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const d = .42, u = i * (r - d + .07), v = j * (r - d + .07); [[-d, -d], [d, -d], [d, d], [-d, d]].forEach((p, k, T) => { const s = T[(k + 1) % 4]; quad(W(u + p[0], v + p[1], y0 - 2), W(u + s[0], v + s[1], y0 - 2), W(u + s[0], v + s[1], y1 - .4), W(u + p[0], v + p[1], y1 - .4), ch); }); }   // chaînes d'angle
       for (const [nu, nv] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const e = [-nv * c - nu * q, -nv * q + nu * c], n = [nu * c - nv * q, nu * q + nv * c], pied = (u, y, s = r) => { const p = W(nu * s - nv * u, nv * s + nu * u, y); return p; }, hb = S.horloge && S.forme !== 'octo' ? (y1 - yb) * .56 : (y1 - yb) * .74, lb = S.baies === 2 ? S.w * .115 : S.w * .17;
+        if (S.porche && nu === 1) { arc(pied(0, y0), e, n, 1.35, 4.3, .06, ch, 1); arc(pied(0, y0), e, n, 1, 3.7, .1, lin('#5a3322'), 1); disque(pied(0, y0 + 7.4), e, n, 1.05, .06, ch, 20); disque(pied(0, y0 + 7.4), e, n, .8, .1, lin('#2c3744'), 20); }
         if (S.pavillon) { for (const k of [.14, .55]) { arc(pied(0, y0 + S.fut * k), e, n, .72, S.fut * .27 + .15, .05, ch); arc(pied(0, y0 + S.fut * k + .06), e, n, .55, S.fut * .27 - .06, .08, lin('#2c3744')); } continue; }
         for (const u of S.baies === 2 ? [-S.w * .15, S.w * .15] : [0]) { arc(pied(u, yb + .5), e, n, lb + .16, hb + .16, .05, ch, got); arc(pied(u, yb + .5), e, n, lb, hb, .08, NOIR, got); for (let k = 1; k < 7; k++) { const y = yb + .5 + k / 7.6 * hb; if (y > yb + hb - lb * .4) break; const A = pied(u - lb, y), B = pied(u + lb, y); quad([A[0] + n[0] * .1, y, A[2] + n[1] * .1], [B[0] + n[0] * .1, y, B[2] + n[1] * .1], [B[0] + n[0] * .2, y - .2, B[2] + n[1] * .2], [A[0] + n[0] * .2, y - .2, A[2] + n[1] * .2], OMBRE); } }   // baies et abat-son
         for (const k of got ? [.4, .16] : [.62, .36]) arc(pied(0, y0 + S.fut * k), e, n, got ? .7 : .26, got ? S.fut * .11 : 1.5, .05, NOIR, got);
@@ -1593,6 +1608,10 @@ function construireMonde(p, geo) {
         const t = pts.length >= 7 && pts.length > .35 * (B[1] - B[0]) * (B[3] - B[2]) / pas / pas * .6 ? ajusterToit(P, pts) : null;
         return { P, B, t: t && t.err < 2.5 ? t : { nom: 'défaut', plans: (!eglise && Math.min(B[1] - B[0], B[3] - B[2]) > 14) || /2|3|4/.test(codeT[0]) ? [[0, 0, sol + h0]] : (B[1] - B[0] >= B[3] - B[2] ? [[0, .55, sol + h0 - B[2] * .55], [0, -.55, sol + h0 + B[3] * .55]] : [[.55, 0, sol + h0 - B[0] * .55], [-.55, 0, sol + h0 + B[1] * .55]]), err: 0 }, pts };
       });
+      if (fiche?.corps && tours.length) {
+        const [ax, az] = fiche.facade, q0 = p.versXZ(...fiche.t[0]), gx = tours[0].x - q0[0], gz = tours[0].z - q0[1], ox = tours[0].x, oz = tours[0].z, monde2 = ([a, c]) => [ox + a * ax - c * az, oz + a * az + c * ax], F = S0 === S0 ? fiche.faite.map(q => surface(b, ...monde2(q)) + dy - sol).filter(h => h > fiche.faiteH * .7 && h < fiche.faiteH * 1.35).sort((a, c) => a - c) : [], dh = F.length > 1 ? F[F.length >> 1] - fiche.faiteH : 0;
+        A = fiche.contour.map(monde2); parts = fiche.corps.map(k => { let P = k.P.map(q => loc(monde2(q))); if (aireDe(P) < 0) P.reverse(); const a0 = (cx - ox) * ax + (cz - oz) * az, c0 = -(cx - ox) * az + (cz - oz) * ax, au = ux * ax + uz * az, av = -uz * ax + ux * az, cu = -ux * az + uz * ax, cv = uz * az + ux * ax; return { P, B: cadre(P), t: { nom: 'plan', plans: k.T.map(([a, c, h]) => [a * au + c * cu, a * av + c * cv, a * a0 + c * c0 + h + sol + dh]), err: 0 }, pts: [] }; });
+      }
       if (manoir) {   // grand toit d'ardoise à quatre pans raides, terminé par une terrasse
         const eave = sol + borne(h0, 6, 14), gros = P0.reduce((a, q) => Math.abs(aireDe(q)) > Math.abs(aireDe(a)) ? q : a); parts = P0.filter(q => Math.abs(aireDe(q)) > 5).map(P => { if (aireDe(P) < 0) P = [...P].reverse(); const B = cadre(P), e = P === gros || Math.abs(aireDe(P)) > 60 ? eave : eave - (eave - sol) * .3, k = 1.7, l = Math.min(B[1] - B[0], B[3] - B[2]); return { P, B, t: { nom: 'manoir', plans: [[k, 0, e - k * B[0]], [-k, 0, e + k * B[1]], [0, k, e - k * B[2]], [0, -k, e + k * B[3]], [0, 0, e + Math.min(l * .5 * k * .85, 5.2)]], err: 0 }, pts: [] }; });
         const B = cadre(gros), long = B[1] - B[0] >= B[3] - B[2], cotes = long ? [[[B[0], B[2]], [B[1], B[2]]], [[B[0], B[3]], [B[1], B[3]]]] : [[[B[0], B[2]], [B[0], B[3]]], [[B[1], B[2]], [B[1], B[3]]]], dr = C => { const w = W((C[0][0] + C[1][0]) / 2, (C[0][1] + C[1][1]) / 2, 0); return p.proche(w[0], w[2]).d; }, F = dr(cotes[0]) < dr(cotes[1]) ? cotes[0] : cotes[1], lg = Math.max(B[1] - B[0], B[3] - B[2]), wP = borne(lg * .17, 2.6, 4.2);
@@ -1749,16 +1768,19 @@ function construireMonde(p, geo) {
   // Toutes les chaussées du secteur, pour ne jamais y planter d'arbre
   const chaussees = new Map(); for (const o of p.routes || []) if (!o.chemin) for (let k = 0; k + 1 < o.ligne.length; k++) { const [ax, az] = o.ligne[k], [bx, bz] = o.ligne[k + 1], l = Math.hypot(bx - ax, bz - az), g = [ax, az, bx - ax, bz - az, Math.max(4, o.largeur || 5) / 2], vus = new Set(); for (let q = 0; q <= l + 10; q += 10) { const u = Math.min(1, q / (l || 1)), c = Math.floor((ax + g[2] * u) / 20) + ',' + Math.floor((az + g[3] * u) / 20); if (!vus.has(c)) { vus.add(c); if (!chaussees.has(c)) chaussees.set(c, []); chaussees.get(c).push(g); } } }
   const bordRoute = (x, z) => { let m = 1e9; const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, ex, ez, q] of chaussees.get((i + a) + ',' + (j + b)) || []) { const u = borne(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); m = Math.min(m, Math.hypot(ax + ex * u - x, az + ez * u - z) - q); } return m; };   // distance au bord de la chaussée la plus proche
+  // Montées en pleine forêt : là, on garde presque tous les arbres vus par le laser [lat sud, lon ouest, lat nord, lon est]
+  const FORETS_DENSES = [[43.2122, -.2098, 43.2214, -.1936]];   // bois de Lagos, D145
+  const densesXZ = FORETS_DENSES.map(([a, b, c, d]) => [...p.versXZ(c, b), ...p.versXZ(a, d)]), enForet = (x, z) => densesXZ.some(q => x > q[0] && z > q[1] && x < q[2] && z < q[3]);
   const planterReel = (t, b) => {   // liste des arbres : [x, y, z, rayon, hauteur, modèle, rotation, clarté, teinte]
     const h = suiteHasard(t.i * 7919 + t.j * 104729 + 17), liste = [];
     const naturel = (x, z) => b.masque[borne(Math.floor((z - b.bj * BLOC) / PAS_M), 0, nM - 1) * nM + borne(Math.floor((x - b.bi * BLOC) / PAS_M), 0, nM - 1)];
     const poser = (x, z, H, R, m) => {
       const r = p.proche(x, z), d = r.d, libre = Math.min(d < 60 ? d - p.demi[r.i] : 1e9, bordRoute(x, z)), a = h(); if (libre < 1.2 || dansLac(x, z)) return;
       // Loin de la route : presque rien. Près de la route : la moitié des arbres, et des arbustes à la place des autres
-      let buisson = H < 5; if (!(d < 60)) { if (H < 9 || a > .06 * ARBRES) return; R *= 1.35; } else if (!buisson && a > (d < 22 ? .55 : .38) * ARBRES) { if (d > 45) return; buisson = true; }
+      const dense = enForet(x, z); let buisson = H < 5; if (dense && d < 90 && H >= 5) { if (a > (d < 30 ? .92 : .7)) return; if (d < 14 && h() < .5) { const t = h() * 6.283, l = R * .5 + 1 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.8, 1, m); } } else if (!(d < 60)) { if (H < 9 || a > .06 * ARBRES) return; R *= 1.35; } else if (!buisson && a > (d < 22 ? .55 : .38) * ARBRES) { if (d > 45) return; buisson = true; }
       else if (!buisson && d < 45 && h() < .45) { const t = h() * 6.283, l = R * .5 + 1.2 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.6, 1, m); }   // un arbuste au pied de l'arbre
       if (buisson) { H = Math.min(H, .9 + h() * 1.5); R = borne(H * (.55 + h() * .3), .6, 1.7); if (libre < R + .4) return; }
-      let nom = buisson ? 'buisson' : h() < [H > 12 && R / H < .17 ? .22 : .02, .9, .03, .35, .03, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
+      let nom = buisson ? 'buisson' : dense && m !== 1 ? (h() < .5 ? 'chene' : 'hetre') : h() < [H > 12 && R / H < .17 ? .22 : .02, .9, .03, .35, .03, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
       const large = nom === 'sapin' ? borne(R, H * .13, H * .24) : nom === 'buisson' ? R : borne(R, H * .2, H * .5); if (nom === 'sapin' && libre < large + .8) return; if (nom !== 'sapin' && !buisson && libre < (H < 10 ? large * .85 + .4 : 1.8)) return;   // aucune branche sur la route
       liste.push([x, solFin(x, z) - .12, z, large, H, nom, h() * 6.283, .88 + h() * .24, null]);
     };
@@ -1770,7 +1792,7 @@ function construireMonde(p, geo) {
       const n = Math.round(TUILE / 5.4), e = TUILE / n;
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const x = t.i * TUILE + (i + h()) * e, z = t.j * TUILE + (j + h()) * e, a = h(), m = naturel(x, z); if (!m) continue;
-        if (a > (m === 4 ? .5 : m === 5 ? .22 : p.proche(x, z).d < 58 ? .55 : .16)) continue;
+        if (a > (m === 4 ? .5 : m === 5 ? .22 : p.proche(x, z).d < 58 ? enForet(x, z) ? .9 : .55 : .16)) continue;
         const H = m === 5 ? 4 + h() * 2 : m === 4 ? 5 + h() * 8 : 12 + h() * 13; poser(x, z, H, H * (.24 + h() * .12), m);
       }
     }
@@ -2616,6 +2638,9 @@ const mobilier = (() => {
     } else { L.push([new THREE.CylinderGeometry(.05, .06, h - ht + 3, 6).translate(-.55, (h + ht) / 2 - 1.5, -.55), '#7d868b'], [new THREE.CylinderGeometry(.13, .13, 1.6, 8).translate(-.55, h - .4, -.55), '#5d666b'], [new THREE.BoxGeometry(1.6, 1.9, 1.1).translate(2, .4, .4), '#c9ccc6']); plat(0, 1.9, 1, .4, .6); plat(0, 2.3, 1, 2.2, .45); }
     const g = new THREE.Group(), m = new THREE.Mesh(fusionner(L.map(([q, c]) => [q.index ? q.toNonIndexed() : q, c])), mPylone); m.castShadow = true; g.add(m); const b = new THREE.Mesh(new THREE.SphereGeometry(.22, 8, 6).translate(0, h + 2.5, 0), balise); g.add(b); g.userData.balise = b; return g;
   }
+  function calvaire() {   // croix de chemin en pierre sur son socle
+    const g = new THREE.Group(), P = '#b9b2a2', m = new THREE.Mesh(fusionner([[new THREE.BoxGeometry(1.5, .5, 1.5).translate(0, .05, 0), P], [new THREE.BoxGeometry(1, .9, 1).translate(0, .7, 0), '#c4bdad'], [new THREE.BoxGeometry(1.15, .14, 1.15).translate(0, 1.2, 0), P], [new THREE.BoxGeometry(.2, 2.3, .2).translate(0, 2.35, 0), '#cfc8b8'], [new THREE.BoxGeometry(1.15, .2, .2).translate(0, 2.85, 0), '#cfc8b8']]), mPylone); m.castShadow = true; g.add(m); g.userData.balise = new THREE.Object3D(); return g;
+  }
   const gPoteau = new THREE.CylinderGeometry(.055, .07, 3.5, 8).translate(0, 1.55, 0), gBoite = new THREE.BoxGeometry(.3, .92, .22).translate(0, 2.95, 0), gFond = new THREE.BoxGeometry(.52, 1.14, .03).translate(0, 2.95, -.1), gLampe = new THREE.CircleGeometry(.098, 16), gVisiere = new THREE.CylinderGeometry(.115, .115, .16, 12, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2), mNoir = new THREE.MeshLambertMaterial({ color: '#16181a', side: THREE.DoubleSide }), mGris = new THREE.MeshLambertMaterial({ color: '#6f767a' }), mBlanc = new THREE.MeshLambertMaterial({ color: '#e8e8e4' });
   function feu() { const g = new THREE.Group(), l = {}; const ajoute = (q, m) => { const o = new THREE.Mesh(q, m); g.add(o); return o; }; ajoute(gPoteau, mGris).castShadow = true; ajoute(gBoite, mNoir); ajoute(gFond, mBlanc); ['rouge', 'orange', 'vert'].forEach((k, i) => { l[k] = ajoute(gLampe, eteint); l[k].position.set(0, 3.24 - i * .29, .115); ajoute(gVisiere, mNoir).position.set(0, 3.24 - i * .29, .18); }); g.userData.l = l; g.scale.setScalar(1.12); return g; }
   function vider() { for (const q of [...antennes, ...feux]) { scene.remove(q.g); if (q.h) q.g.children.forEach(o => o.geometry.dispose()); } antennes.length = feux.length = 0; }
@@ -2632,7 +2657,7 @@ const mobilier = (() => {
   }
   async function charger(p) {
     vider(); circuit = p; const M = 1600;
-    bdTopoBrut(p, 'construction_ponctuelle', 'nature,nature_detaillee,hauteur', p.x0 - M, p.z0 - M, p.x1 + M, p.z1 + M, 5000).then(L => { if (parcours !== p) return; const vus = []; for (const f of L) { if (f.properties.nature !== 'Antenne' || antennes.length > 70) continue; const h = borne(+f.properties.hauteur || 28, 8, 120), [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]); if (h < 14 || p.proche(x, z).d < 6 || vus.some(q => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; vus.push([x, z]); const g = pylone(h, /relais/i.test(f.properties.nature_detaillee || '')); g.position.set(x, monde.hauteurSol(x, z), z); { const q = p.proche(x, z); if (q.d < 58) { const i = q.i, j = (i + 1) % p.N, tx = p.X[j] - p.X[i], tz = p.Z[j] - p.Z[i], sg = Math.sign((p.X[i] - x) * -tz + (p.Z[i] - z) * tx) || 1; g.rotation.y = Math.atan2(-tz * sg, tx * sg); } else g.rotation.y = hasard(x, z) * 6; } scene.add(g); antennes.push({ g, x, z, h, fin: false }); } }).catch(e => console.warn('Antennes indisponibles :', e.message));
+    bdTopoBrut(p, 'construction_ponctuelle', 'nature,nature_detaillee,hauteur', p.x0 - M, p.z0 - M, p.x1 + M, p.z1 + M, 5000).then(L => { if (parcours !== p) return; const vus = []; for (const f of L) { if (/croix|calvaire/i.test(f.properties.nature || '')) { const [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]), q = p.proche(x, z); if (q.d > p.demi[q.i] + 1.2 && q.d < 45 && antennes.length < 110) { const i = q.i, j = (i + 1) % p.N, sg = Math.sign((p.X[i] - x) * -(p.Z[j] - p.Z[i]) + (p.Z[i] - z) * (p.X[j] - p.X[i])) || 1, g = calvaire(); g.position.set(x, monde.hauteurSol(x, z), z); g.rotation.y = Math.atan2(-(p.Z[j] - p.Z[i]) * sg, (p.X[j] - p.X[i]) * sg); scene.add(g); antennes.push({ g, x, z, h: 3, fin: false }); } continue; } if (f.properties.nature !== 'Antenne' || antennes.length > 70) continue; const h = borne(+f.properties.hauteur || 28, 8, 120), [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]); if (h < 14 || p.proche(x, z).d < 6 || vus.some(q => Math.hypot(q[0] - x, q[1] - z) < 8)) continue; vus.push([x, z]); const g = pylone(h, /relais/i.test(f.properties.nature_detaillee || '')); g.position.set(x, monde.hauteurSol(x, z), z); { const q = p.proche(x, z); if (q.d < 58) { const i = q.i, j = (i + 1) % p.N, tx = p.X[j] - p.X[i], tz = p.Z[j] - p.Z[i], sg = Math.sign((p.X[i] - x) * -tz + (p.Z[i] - z) * tx) || 1; g.rotation.y = Math.atan2(-tz * sg, tx * sg); } else g.rotation.y = hasard(x, z) * 6; } scene.add(g); antennes.push({ g, x, z, h, fin: false }); } }).catch(e => console.warn('Antennes indisponibles :', e.message));
     demanderFeux(p).then(L => { if (parcours === p) poserFeux(p, L); }).catch(e => console.warn('Feux indisponibles :', e.message));
   }
   const A = V(0, 0, 0), B = V(0, 0, 0);
@@ -2646,7 +2671,7 @@ const mobilier = (() => {
       if (k !== q.k) { q.k = k; for (const o in q.g.userData.l) q.g.userData.l[o].material = o === k ? couleurs[k] : eteint; }
     }
   }
-  return { charger, suivre, antennes, feux, poserFeux, pylone };
+  return { charger, suivre, antennes, feux, poserFeux, pylone, calvaire };
 })();
 
 // --- Spectateurs au bord de la route, dans les villages et devant les maisons
@@ -2860,7 +2885,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v27';
+const VERSION = 'v28';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
