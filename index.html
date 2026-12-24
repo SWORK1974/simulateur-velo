@@ -1224,7 +1224,7 @@ async function chargerReel(p) {
   const [alt, altLoin, photo, photoLoin, lacs] = await Promise.all([
     mosaique(p, zP === 14 ? 12 : zP - 1, a - 200, b - 200, c + 200, d + 200, urlAltitude, avance), mosaique(p, 9, cx - F, cz - F, cx + F, cz + F, urlAltitude, avance),
     mosaique(p, zP, a, b, c, d, urlPhoto, avance), mosaique(p, 10, cx - F, cz - F, cx + F, cz + F, urlPhoto, avance),
-    bdTopo(p, 'plan_d_eau', 'nature,toponyme', a, b, c, d, 400).catch(() => []),
+    bdTopo(p, 'plan_d_eau', 'nature,toponyme', a, b, c, d, 400).catch(() => []).then(async v => { try { const M = 260; p.hydro = await Promise.race([bdTopoBrut(p, 'troncon_hydrographique', 'classe_de_largeur,position_par_rapport_au_sol,cpx_toponyme_de_cours_d_eau,persistance', p.x0 - M, p.z0 - M, p.x1 + M, p.z1 + M, 5000), attendre(9000).then(() => { throw new Error('trop long'); })]); } catch (e) { p.hydro = []; console.warn('Rivières indisponibles :', e.message); } return v; }),
   ]);
   if (alt.rates || photo.rates > photo.total / 2) throw new Error('paysage incomplet');
   const tex = m => { const t = new THREE.CanvasTexture(m.c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; return t; };
@@ -1294,11 +1294,12 @@ function construireMonde(p, geo) {
   const ecarts = new Float32Array(p.N).fill(NaN);
   const ecartRoute = i => { if (Number.isNaN(ecarts[i])) { let s = 0, n = 0; for (let k = -5; k <= 5; k++) { const q = (i + k + p.N) % p.N, h = mntFin(p.X[q], p.Z[q]); if (h === h) { s += p.Y[q] - h; n++; } } if (!n) return NaN; ecarts[i] = s / n; } return ecarts[i]; };
   const decalageFin = p.laser ? 0 : decalage;   // route et paysage viennent du même relevé : rien à recaler
+  const surPont = (x, z) => p.ponts?.length && p.ponts.some(k => Math.hypot(k.x - x, k.z - z) < k.l / 2 + 7);   // au pont, pas de remblai : on voit la rivière
   const solFin = (x, z) => {
     const g = mntFin(x, z); if (g !== g) return solReel(x, z);
     const decalage = decalageFin; let h = g + decalage; const l = dansLac(x, z);
     if (l) h = l.n - 3; else for (const k of lacs) if (x > k.b[0] - 25 && x < k.b[2] + 25 && z > k.b[1] - 25 && z < k.b[3] + 25) h = Math.max(h, k.n + .25);
-    if (dansGrille(dist, x, z) < 300) { const r = p.proche(x, z); if (r.d < 58) { const e = ecartRoute(r.i), q = p.demi[r.i]; if (e === e && !l) h = Math.max(g + melange(e, decalage, lisse(18, 58, r.d)), -1e3); h = melange((r.h - r.croise < 4 ? Math.min(r.h, r.croise) : r.h) - .16, h, lisse(q + 4.6, q + 10, r.d)); } }
+    if (dansGrille(dist, x, z) < 300) { const r = p.proche(x, z); if (r.d < 58) { const pt = surPont(x, z), e = pt ? decalage : ecartRoute(r.i), q = p.demi[r.i] - (pt ? 4 : 0); if (e === e && !l) h = Math.max(g + melange(e, decalage, lisse(18, 58, r.d)), -1e3); h = melange((r.h - r.croise < 4 ? Math.min(r.h, r.croise) : r.h) - .16, h, lisse(q + 4.6, q + (pt ? 6.2 : 10), r.d)); } }
     return h;
   };
 
@@ -1491,6 +1492,10 @@ function construireMonde(p, geo) {
   const MANOIRS = [], VILLA_IDRON = [43.29569, -.31384];   // rue d'Estrées, Idron : modelé à part, plus bas
   // Point haut d'une église dans le relevé laser : sert à placer et à mesurer le clocher
   const sommet = (b, x, z, ray, dy) => { let m = -1e9; for (let u = -ray; u <= ray; u += .5) for (let v = -ray; v <= ray; v += .5) { const h = surface(b, x + u, z + v); if (h === h && h + dy > m) m = h + dy; } if (m < -1e8) return null; let sx = 0, sz = 0, n = 0; for (let u = -ray; u <= ray; u += .5) for (let v = -ray; v <= ray; v += .5) { const h = surface(b, x + u, z + v) + dy; if (h > m - 7) { sx += u; sz += v; n++; } } return { y: m, x: x + sx / n, z: z + sz / n, n }; };
+  // Maisons dont la couleur a été lue sur les photos de rue : [lat, lon, mur, toit]
+  const MAISONS = [[43.29517, -.31436, '#f3f2ee', '#b06046'], [43.29504, -.31382, '#e2d2b4', '#7a4f44'], [43.29486, -.313, '#e0bd8c', '#474a50'], [43.29486, -.31327, '#e0bd8c', '#474a50'], [43.294773, -.312768, '#ead6ab', '#a35c40'], [43.29485, -.31407, '#ead9b5', '#b9694a'], [43.293775, -.30824, '#b5a486', '#5a5d61', 1], [43.293707, -.307746, '#f3f1ea', '#a8674c']];
+  // Style des maisons selon la région : ici le Béarn (enduits crème, toits bruns ou ardoise, volets clairs, chaînes d'angle, vieux murs de galets)
+  const lin0 = L => L.map(c => new THREE.Color(c)), centreP = p.versLatLon((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2), BEARN = centreP[0] > 42.9 && centreP[0] < 43.65 && centreP[1] > -1 && centreP[1] < .1 ? { murs: lin0(['#ead9b5', '#e6dcc6', '#ddceb2', '#efeade', '#e0c496']), toits: lin0(['#7a4f44', '#8a5a48', '#4d5056', '#a35c40']), volets: lin0(['#e9e7e0', '#8c8f8d', '#6d7f6a', '#7d3b34', '#6b4a35', '#8fa0a6']), galets: new THREE.Color('#a99676'), angle: new THREE.Color('#c9c1b0') } : null;
   const batirLot = async (b, tout, lot, rapide) => {
     const M = [0, 1, 2].map(() => ({ pos: [], col: [], uv: [] })), fiches = []; if (!tout) await attendre(0); let pause = performance.now();
     const souffler = async () => { if (!tout && performance.now() - pause > 6) { await attendre(12); pause = performance.now(); } };
@@ -1620,9 +1625,10 @@ function construireMonde(p, geo) {
       const mesure = parts.some(q => q.t.nom !== 'défaut');
       // 3. Couleurs : toit lu sur la photo aérienne, mur selon le matériau puis la photo de rue
       const c = []; for (let k = 0; k < 16; k++) { const a = A[k % A.length], t = .2 + .6 * (k * .37 % 1), q = photoEn(melange(cx, a[0], t), melange(cz, a[1], t)); if (q) c.push(q); }
-      let toit = toits[g * 91 % 4 | 0]; if (c.length > 3) { c.sort((a, b) => a[1] - b[1]); const q = c.slice(c.length >> 1).reduce((s, v) => s.map((x, i) => x + v[i]), [0, 0, 0]).map(v => v / (c.length - (c.length >> 1))), l = q[0] * .3 + q[1] * .59 + q[2] * .11; toit = new THREE.Color(...q.map(v => borne((l + (v - l) * 1.3) * 1.6, .03, .85))); } else if (codeT[0] === '2') toit = new THREE.Color('#4d5258');
+      let toit = (BEARN?.toits || toits)[g * 91 % 4 | 0]; if (c.length > 3) { c.sort((a, b) => a[1] - b[1]); const q = c.slice(c.length >> 1).reduce((s, v) => s.map((x, i) => x + v[i]), [0, 0, 0]).map(v => v / (c.length - (c.length >> 1))), l = q[0] * .3 + q[1] * .59 + q[2] * .11; toit = new THREE.Color(...q.map(v => borne((l + (v - l) * 1.3) * 1.6, .03, .85))); } else if (codeT[0] === '2') toit = new THREE.Color('#4d5258');
       const texT = codeT[0] === '3' || codeT[0] === '4' ? 0 : 1, pierre = /[12]/.test(codeM), bois = !pierre && codeM.includes('6'), leger = bat.construction_legere || /annexe/i.test(usage), connu = crepis.lire(bat.cleabs);
-      if (fiche?.toit) toit = lin(fiche.toit); const pierreE = eglise && !fiche?.crepi && (fiche || !connu), texM = pierre || pierreE ? 2 : 0, mur = fiche ? lin(fiche.mur) : pierreE ? new THREE.Color('#c4b595') : pierre ? new THREE.Color('#c9bda4') : bois ? new THREE.Color('#8a6748') : connu ? new THREE.Color(...connu) : codeM[0] === '4' ? new THREE.Color('#a8674c') : murs[g * 5 | 0].clone(), volet = volets[g * 977 % 6 | 0], debuts = M.map(m => m.pos.length / 3);
+      const maison = !eglise && !manoir && MAISONS.find(q => { const m = p.versXZ(q[0], q[1]); return dansAnneau(bat.anneaux[0], ...m) || Math.hypot(m[0] - cx, m[1] - cz) < 7; }); if (maison) toit = lin(maison[3]); const grange = maison && maison[4];
+      if (fiche?.toit) toit = lin(fiche.toit); const pierreE = eglise && !fiche?.crepi && (fiche || !connu), texM = pierre || pierreE || grange ? 2 : 0, mur = maison ? lin(maison[2]) : fiche ? lin(fiche.mur) : pierreE ? new THREE.Color('#c4b595') : pierre ? BEARN ? BEARN.galets.clone() : new THREE.Color('#c9bda4') : bois ? new THREE.Color('#8a6748') : connu ? new THREE.Color(...connu) : codeM[0] === '4' ? new THREE.Color('#a8674c') : (BEARN?.murs || murs)[g * 5 | 0].clone(), volet = (BEARN?.volets || volets)[g * 977 % 6 | 0], debuts = M.map(m => m.pos.length / 3);
       const y = (t, u, v) => { let m = 1e9; for (const q of t.plans) m = Math.min(m, q[0] * u + q[1] * v + q[2]); return m; }, bas = Math.min(...A.map(q => solFin(q[0], q[1]))) - .6;
       if (manoir) { toit = lin('#4a4f57'); mur.set('#f7f5ef'); }
       const brut = mesure && !manoir && !eglise && route < 110 && (monument || parts.some(q => q.t.err > .85 && q.pts.length > 40));
@@ -1682,7 +1688,9 @@ function construireMonde(p, geo) {
             return;
           }
           if (monument) { for (let k = 0; k < Math.floor(l / 4.5); k++) plaque((k + .5) / Math.floor(l / 4.5) * l, pied + mh * .35, .4, mh * .4, .05, vitre); return; }
+          if (grange) { if (l < 12) { plaque(l / 2, pied, 1.7, 3.2, .06, lin("#e6e6e2")); plaque(l / 2, pied, .04, 3.2, .08, OMBRE); } return; }   // grange en galets : un grand portail, pas de fenêtres
           if (leger) { if (i === iG) plaque(l / 2, pied, Math.min(1.25, l * .36), Math.min(2.1, mh - .15), .05, g < .5 ? blanc : volet); return; }   // garage, abri
+          if (BEARN && g * 53 % 1 < .4 && l > 5) for (const c of [.2, l - .2]) plaque(c, pied - .3, .2, mh + .25, .045, BEARN.angle);   // chaînes d'angle en pierre
           const et = borne(Math.max(+bat.nombre_d_etages || 1, Math.round((mh - .3) / 2.9)), 1, Math.max(1, Math.floor(mh / 2.25))), pas = Math.min(3, (mh - .1) / et), n = Math.max(1, Math.floor(l / 3.3));
           for (let e = 0; e < et; e++) for (let w = 0; w < n; w++) {
             const c = (w + .5) / n * l, yb = pied + .95 + e * pas, alea = hasard(cx + w * 13 + i * 5, cz + e * 7), hf = Math.min(1.25, pas - 1.15); if (hf < .5) continue;
@@ -1769,21 +1777,23 @@ function construireMonde(p, geo) {
   const chaussees = new Map(); for (const o of p.routes || []) if (!o.chemin) for (let k = 0; k + 1 < o.ligne.length; k++) { const [ax, az] = o.ligne[k], [bx, bz] = o.ligne[k + 1], l = Math.hypot(bx - ax, bz - az), g = [ax, az, bx - ax, bz - az, Math.max(4, o.largeur || 5) / 2], vus = new Set(); for (let q = 0; q <= l + 10; q += 10) { const u = Math.min(1, q / (l || 1)), c = Math.floor((ax + g[2] * u) / 20) + ',' + Math.floor((az + g[3] * u) / 20); if (!vus.has(c)) { vus.add(c); if (!chaussees.has(c)) chaussees.set(c, []); chaussees.get(c).push(g); } } }
   const bordRoute = (x, z) => { let m = 1e9; const i = Math.floor(x / 20), j = Math.floor(z / 20); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [ax, az, ex, ez, q] of chaussees.get((i + a) + ',' + (j + b)) || []) { const u = borne(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); m = Math.min(m, Math.hypot(ax + ex * u - x, az + ez * u - z) - q); } return m; };   // distance au bord de la chaussée la plus proche
   // Montées en pleine forêt : là, on garde presque tous les arbres vus par le laser [lat sud, lon ouest, lat nord, lon est]
-  const FORETS_DENSES = [[43.2122, -.2098, 43.2214, -.1936]];   // bois de Lagos, D145
-  const densesXZ = FORETS_DENSES.map(([a, b, c, d]) => [...p.versXZ(c, b), ...p.versXZ(a, d)]), enForet = (x, z) => densesXZ.some(q => x > q[0] && z > q[1] && x < q[2] && z < q[3]);
+  const FORETS_DENSES = [[43.2122, -.2098, 43.2214, -.1936], [43.2938, -.3176, 43.2968, -.3108, 1], [43.2928, -.3108, 43.2955, -.3055, 1]];   // bois de Lagos (D145) ; rue d'Estrées à Idron (1 = village : pas d'arbuste ajouté)
+  const densesXZ = FORETS_DENSES.map(([a, b, c, d, v]) => [...p.versXZ(c, b), ...p.versXZ(a, d), v]), enForet = (x, z) => densesXZ.find(q => x > q[0] && z > q[1] && x < q[2] && z < q[3]);
+  const ARBRES_RUE = [[43.2941595,-.3098692,4.6,1.7,1],[43.2941438,-.3097692,4.6,1.7,1],[43.2941292,-.3096508,4.6,1.7,1],[43.2941034,-.3095154,4.6,1.7,1],[43.2940416,-.3092385,4.6,1.7,1],[43.2940292,-.3091692,4.6,1.7,1],[43.2940135,-.3090846,4.6,1.7,1],[43.2940528,-.3096923,4.6,1.7,1],[43.2940326,-.3096,4.6,1.7,1],[43.2940022,-.3094231,4.6,1.7,1],[43.2939764,-.3093308,4.6,1.7,1],[43.2939595,-.3092385,4.6,1.7,1],[43.2939427,-.3091538,4.6,1.7,1],[43.2939202,-.3090538,4.6,1.7,1],[43.2939034,-.3089692,4.6,1.7,1],[43.2938899,-.3088846,4.6,1.7,1],[43.2938697,-.3087923,4.6,1.7,1],[43.2943707,-.31535,4.4,1.5,0],[43.2943822,-.31552,4.4,1.5,0],[43.2943937,-.31569,4.4,1.5,0],[43.2944052,-.31586,4.4,1.5,0],[43.2944117,-.31603,4.4,1.5,0],[43.2944117,-.3162,4.4,1.5,0],[43.2944117,-.31637,4.4,1.5,0],[43.2944117,-.31654,4.4,1.5,0],[43.2944117,-.31671,4.4,1.5,0],[43.2939685,-.3078,5,2.2,0]], POURPRE = [1, .36, 1.5];   // petits arbres d'alignement : [lat, lon, hauteur, rayon, feuillage pourpre]
   const planterReel = (t, b) => {   // liste des arbres : [x, y, z, rayon, hauteur, modèle, rotation, clarté, teinte]
     const h = suiteHasard(t.i * 7919 + t.j * 104729 + 17), liste = [];
     const naturel = (x, z) => b.masque[borne(Math.floor((z - b.bj * BLOC) / PAS_M), 0, nM - 1) * nM + borne(Math.floor((x - b.bi * BLOC) / PAS_M), 0, nM - 1)];
     const poser = (x, z, H, R, m) => {
       const r = p.proche(x, z), d = r.d, libre = Math.min(d < 60 ? d - p.demi[r.i] : 1e9, bordRoute(x, z)), a = h(); if (libre < 1.2 || dansLac(x, z)) return;
       // Loin de la route : presque rien. Près de la route : la moitié des arbres, et des arbustes à la place des autres
-      const dense = enForet(x, z); let buisson = H < 5; if (dense && d < 90 && H >= 5) { if (a > (d < 30 ? .92 : .7)) return; if (d < 14 && h() < .5) { const t = h() * 6.283, l = R * .5 + 1 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.8, 1, m); } } else if (!(d < 60)) { if (H < 9 || a > .06 * ARBRES) return; R *= 1.35; } else if (!buisson && a > (d < 22 ? .55 : .38) * ARBRES) { if (d > 45) return; buisson = true; }
+      const dense = enForet(x, z); let buisson = H < 5; if (dense && d < 90 && H >= 5) { if (a > (dense[4] ? 1 : d < 30 ? .92 : .7)) return; if (!dense[4] && d < 14 && h() < .5) { const t = h() * 6.283, l = R * .5 + 1 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.8, 1, m); } } else if (!(d < 60)) { if (H < 9 || a > .06 * ARBRES) return; R *= 1.35; } else if (!buisson && a > (d < 22 ? .55 : .38) * ARBRES) { if (d > 45) return; buisson = true; }
       else if (!buisson && d < 45 && h() < .45) { const t = h() * 6.283, l = R * .5 + 1.2 + h() * 2; poser(x + Math.cos(t) * l, z + Math.sin(t) * l, 1.6, 1, m); }   // un arbuste au pied de l'arbre
       if (buisson) { H = Math.min(H, .9 + h() * 1.5); R = borne(H * (.55 + h() * .3), .6, 1.7); if (libre < R + .4) return; }
-      let nom = buisson ? 'buisson' : dense && m !== 1 ? (h() < .5 ? 'chene' : 'hetre') : h() < [H > 12 && R / H < .17 ? .22 : .02, .9, .03, .35, .03, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
+      let nom = buisson ? 'buisson' : dense && !dense[4] && m !== 1 ? (h() < .5 ? 'chene' : 'hetre') : h() < [H > 12 && R / H < .17 ? .22 : .02, .9, .03, .35, .03, 0][m] ? 'sapin' : h() < (m === 2 || m === 3 ? .6 : .3) ? 'hetre' : 'chene';
       const large = nom === 'sapin' ? borne(R, H * .13, H * .24) : nom === 'buisson' ? R : borne(R, H * .2, H * .5); if (nom === 'sapin' && libre < large + .8) return; if (nom !== 'sapin' && !buisson && libre < (H < 10 ? large * .85 + .4 : 1.8)) return;   // aucune branche sur la route
       liste.push([x, solFin(x, z) - .12, z, large, H, nom, h() * 6.283, .88 + h() * .24, null]);
     };
+    for (const [la, lo, H, R, m] of ARBRES_RUE) { const [x, z] = p.versXZ(la, lo); if (x < t.i * TUILE || x >= (t.i + 1) * TUILE || z < t.j * TUILE || z >= (t.j + 1) * TUILE) continue; const q = p.proche(x, z), e = p.demi[q.i] + 1.9; let X = x, Z = z; if (q.d < e) { if (q.d < .5) continue; X = p.X[q.i] + (x - p.X[q.i]) / q.d * e; Z = p.Z[q.i] + (z - p.Z[q.i]) / q.d * e; } liste.push([X, solFin(X, Z) - .1, Z, R, H, 'hetre', h() * 6.283, 1, m ? POURPRE : null]); }
     if (b.arbres) {
       for (const [x, z, H, R] of b.arbres[(t.j - b.bj * 4) * 4 + t.i - b.bi * 4]) {
         poser(x, z, H, R, naturel(x, z));
@@ -1953,7 +1963,7 @@ function construireMonde(p, geo) {
     if (m) for (const o of p.routes || []) for (let k = 0; k + 1 < o.ligne.length; k++) { const [ax, az] = o.ligne[k], ex = o.ligne[k + 1][0] - ax, ez = o.ligne[k + 1][1] - az, u = borne(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez || 1), 0, 1); if (Math.hypot(ax + ex * u - x, az + ez * u - z) < m) return false; }
     return true;
   };
-  return { champ, repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, lacs, tuiles, pave, get sure() { return sure; }, detruire() { fini = true; for (const o of aJeter) o.dispose(); for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
+  return { champ, photoEn, repeindre() { aRefaire = true; }, suivre, verdure, hauteurSol, solFin, TUILE, geo, lac: { A, B, rayon }, lacs, tuiles, pave, get sure() { return sure; }, detruire() { fini = true; for (const o of aJeter) o.dispose(); for (const t of tuiles.values()) jeter(t); for (const b of pave.values()) b.mort = true; geo?.tex.dispose(); geo?.texLoin.dispose(); scene.remove(groupe); groupe.traverse(o => o.geometry?.dispose()); } };
 }
 
 /* =====================================================================
@@ -2623,6 +2633,168 @@ const reference = (() => {
   return { preparer, suivre: (dt, s) => { if (panne) return; try { suivre(dt, s); } catch (e) { panne = true; ecart = null; cacher(); console.warn('Référence :', e.message); } }, afficher, texte, COULEUR, tempsA, lieuA, get ecart() { return ecart; }, get total() { return T ? tot : 0; }, get lieu() { return ecart === null || fini ? null : sf % p.L; }, get velo() { return o; } };
 })();
 
+// --- Clôtures relevées à la main, rue par rue : place lue sur la photo aérienne de l'IGN, aspect sur les photos de rue Panoramax (motocultrice, CC BY-SA 4.0)
+const clotures = (() => {
+  const RELEVE = [   // Idron, rue d'Estrées (h = hauteur, c = couleur, t = dessus, haie = hauteur de haie qui dépasse), points [lat, lon]
+    { k: 'haie', h: 1.5, l: .9, L: [[43.2953191,-.3142285],[43.2952697,-.3140992]] },
+    { k: 'grillage', L: [[43.2953119,-.3142285],[43.2952652,-.3140992],[43.2952247,-.3139208],[43.2951798,-.3137608],[43.2951483,-.3136377],[43.2951348,-.3135885],[43.2951079,-.3134285],[43.2950719,-.3133054],[43.295018,-.3131454]] },
+    { k: 'haie', h: 2.7, l: 1.7, L: [[43.2950198,-.313138],[43.2949982,-.3130346],[43.2949748,-.3129238]] },
+    { k: 'barriere', L: [[43.2949798,-.3128662],[43.2949321,-.3126938],[43.2948935,-.3125092],[43.2948674,-.3124108],[43.2948404,-.3123]] },
+    { k: 'mur', h: 1.15, c: '#f3f2ee', t: '#ffffff', L: [[43.2952697,-.3142383],[43.2952112,-.314194]] },
+    { k: 'mur', h: 1.45, c: '#d8c8ae', t: '#8d8478', haie: .75, L: [[43.295169,-.3140045],[43.2951303,-.3138592],[43.2951034,-.3137571]] },
+    { k: 'haie', h: 1.9, l: 1.3, L: [[43.2951034,-.3137571],[43.2950557,-.3136008]] },
+    { k: 'haie', h: 1.9, l: 1.3, L: [[43.2950539,-.3136008],[43.294973,-.3136377],[43.2948831,-.3136722]] },
+    { k: 'haie', h: 1.8, l: 1.2, L: [[43.2951636,-.3140254],[43.2951465,-.3140808],[43.295124,-.3141398],[43.2950764,-.3141583],[43.295009,-.3141152]] },
+    { k: 'mur', h: 1.45, c: '#d8c8ae', t: '#8d8478', L: [[43.2950045,-.3141152],[43.294973,-.3141275],[43.2949119,-.3138592]] },
+    { k: 'mur', h: 1.5, c: '#d8c8ae', t: '#8d8478', L: [[43.2948652,-.3142654],[43.2948427,-.3142555]] },
+    { k: 'mur', h: 1.55, c: '#dccbb0', t: '#8d8478', L: [[43.2950045,-.3143577],[43.294964,-.3143762],[43.2949353,-.3143269],[43.2948741,-.3143515]] },
+    { k: 'haie', h: 1.9, l: 1.3, L: [[43.295009,-.3134162],[43.294964,-.3134137],[43.2947843,-.3134654]] },
+    { k: 'haie', h: 2.1, l: 1.5, L: [[43.295009,-.3133915],[43.2949955,-.3132992],[43.294964,-.31317],[43.2949371,-.3130592]] },
+    { k: 'mur', h: 1.2, c: '#e4dccb', t: '#f1ece0', L: [[43.2948876,-.3128623],[43.2948652,-.3129337],[43.2948022,-.3129485],[43.2947528,-.3129115],[43.2946854,-.31293]] },
+    { k: 'mur', h: 1.4, c: '#dcccb0', t: '#8d8478', haie: .5, L: [[43.2948764,-.3129031],[43.2948962,-.3128415],[43.2948737,-.3127677],[43.2948341,-.3125831],[43.2947748,-.3124415],[43.294755,-.3123763]] },
+    { k: 'mur', h: 1.3, c: '#efdcc3', t: '#fbfaf6', haie: .5, feuille: '#8a4a44', L: [[43.2944153,-.31505],[43.2944513,-.31543],[43.294481,-.316],[43.2944954,-.3165]] },
+    { k: 'mur', h: 1.5, c: '#efdcc3', t: '#c0623f', L: [[43.2944999,-.31668],[43.2945071,-.31695]] },
+    { k: 'mur', h: 1.1, c: '#eeece6', t: '#fbfaf6', L: [[43.2943316,-.3152],[43.2943721,-.31562],[43.2943856,-.3161]] },
+    { k: 'mur', h: 1.3, c: '#ddceb2', t: '#a89c88', L: [[43.2946202,-.3112385],[43.2945562,-.3109769]] },
+    { k: 'mur', h: 1.3, c: '#ddceb2', t: '#a89c88', L: [[43.2944629,-.3107846],[43.2943921,-.3105923],[43.2943225,-.3103462]] },
+    { k: 'mur', h: 1.3, c: '#ddceb2', t: '#a89c88', L: [[43.2942663,-.3102231],[43.2942213,-.3100308],[43.2941933,-.3099154]] },
+    { k: 'haie', h: 1.8, l: 1.1, L: [[43.2945562,-.3116308],[43.2945775,-.3115692],[43.2945337,-.3114508]] },
+    { k: 'mur', h: 1.1, c: '#ddceb2', t: '#a89c88', L: [[43.2945112,-.3114385],[43.2944933,-.3113692]] },
+    { k: 'mur', h: 1.3, c: '#ddceb2', t: '#a89c88', L: [[43.2945022,-.3113077],[43.2944348,-.3111615],[43.294373,-.3110308]] },
+    { k: 'haie', h: 2, l: 1.3, L: [[43.2943449,-.3110615],[43.2942213,-.3111077],[43.2940865,-.3111615]] },
+    { k: 'mur', h: 1.3, haie: .5, c: '#ddceb2', t: '#a89c88', L: [[43.2943281,-.3109385],[43.2942944,-.3108231],[43.2942685,-.3106692]] },
+    { k: 'mur', h: 1.1, haie: .7, c: '#ddceb2', t: '#a89c88', L: [[43.2942438,-.3106231],[43.2941764,-.3104231],[43.2941517,-.3103]] },
+    { k: 'haie', h: 2, l: 1.2, L: [[43.2941404,-.3102815],[43.2939742,-.3103]] },
+    { k: 'mur', h: 1.1, c: '#ddceb2', t: '#a89c88', L: [[43.2940955,-.3101385],[43.2939966,-.3102154]] },
+    { k: 'haie', h: 1.8, l: 1.2, L: [[43.2940955,-.3101308],[43.2940843,-.3100615],[43.2940551,-.3099]] },
+    { k: 'mur', h: 1.2, c: '#ddceb2', t: '#a89c88', L: [[43.2942326,-.3101],[43.2942124,-.3099769],[43.294173,-.3097846]] },
+    { k: 'barriere', c: '#f1f0ec', L: [[43.2941506,-.3096615],[43.2941281,-.3095692],[43.294109,-.3094462]] },
+    { k: 'haie', h: 2, l: 1.4, L: [[43.2941056,-.3094],[43.2940494,-.3091154]] },
+    { k: 'mur', h: .75, c: '#eceae3', t: '#f6f4ee', L: [[43.294027,-.3089692],[43.2939876,-.3087846]] },
+    { k: 'mur', h: .8, c: '#ddceb2', t: '#a89c88', L: [[43.2939674,-.3087077],[43.2939258,-.3084462]] },
+    { k: 'haie', h: 2, l: 1.4, L: [[43.2940663,-.3100692],[43.2940348,-.3098462]] },
+    { k: 'grillage', nu: 1, L: [[43.2940213,-.3097923],[43.2939595,-.3094231]] },
+    { k: 'mur', h: 1.4, c: '#efeee9', t: '#f8f7f3', L: [[43.2939539,-.3094154],[43.2939034,-.3091462]] },
+    { k: 'mur', h: 1.4, c: '#efeee9', t: '#f8f7f3', L: [[43.2938921,-.3090923],[43.2938697,-.3089692]] },
+    { k: 'grillage', nu: 1, L: [[43.2938697,-.3089692],[43.2938303,-.3087615]] },
+    { k: 'galets', h: .75, L: [[43.2938697,-.3081154],[43.2938955,-.3080385],[43.2939483,-.3079954],[43.2940247,-.3079846]] },
+    { k: 'galets', h: .6, L: [[43.2940416,-.3076308],[43.2939966,-.3075923],[43.2939517,-.3074538],[43.2939124,-.3073077]] },
+    { k: 'galets', h: .6, L: [[43.2938921,-.3072692],[43.293836,-.3071923],[43.2938337,-.3071462]] },
+    { k: 'haie', h: 2.1, l: 1.5, L: [[43.2941708,-.3069154],[43.2940022,-.307],[43.2938618,-.3070815]] },
+    { k: 'mur', h: 1.2, c: '#efece4', t: '#f8f6f0', L: [[43.2936371,-.3071385],[43.2936034,-.3070538]] },
+    { k: 'mur', h: 1.2, c: '#efece4', t: '#f8f6f0', L: [[43.2935921,-.3069846],[43.293536,-.3068154]] }
+  ];
+  const PAVES = [[43.2951385, -.3136315, 27]], ROUGE = [43.2949, -.3131, 150];   // chaussée en pavés rouges [lat, lon, longueur] ; trottoirs en enrobé rouge [lat, lon, rayon]
+  const dessin = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d')); const T = new THREE.CanvasTexture(c); T.colorSpace = THREE.SRGBColorSpace; T.wrapS = T.wrapT = THREE.RepeatWrapping; T.anisotropy = 4; return T; };
+  let M = null; const matieres = () => M ||= {
+    mur: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: dessin(128, 128, x => { const h = suiteHasard(5); x.fillStyle = '#f4f4f4'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 2600; i++) { const v = 205 + h() * 50 | 0; x.fillStyle = `rgba(${v},${v},${v},.5)`; x.fillRect(h() * 128, h() * 128, 2, 2); } }) }),
+    haie: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: dessin(256, 256, x => { const h = suiteHasard(9); x.fillStyle = '#5c5c5c'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 5200; i++) { const v = 90 + h() * 165 | 0, a = h() * 6.28; x.fillStyle = `rgb(${v},${v},${v * .92 | 0})`; x.beginPath(); x.ellipse(h() * 256, h() * 256, 4.6, 2.2, a, 0, 6.3); x.fill(); } }) }),
+    galets: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: dessin(256, 256, x => { const h = suiteHasard(6), T = ['#8d8375', '#a3988a', '#776f66', '#b4a894', '#93816a', '#6d6a66']; x.fillStyle = '#c3b79f'; x.fillRect(0, 0, 256, 256); for (let j = 0; j < 13; j++) for (let i = 0; i < 9; i++) { x.fillStyle = T[h() * 6 | 0]; x.beginPath(); x.ellipse(i * 28.4 + (j % 2) * 14 + 7, j * 19.7 + 10, 11 + h() * 2, 7 + h() * 1.6, (h() - .5) * .4, 0, 6.3); x.fill(); } }) }),
+    grille: new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, transparent: true, alphaTest: .12, depthWrite: false, map: dessin(128, 128, x => { x.strokeStyle = '#3f6d57'; x.lineWidth = 5; for (let i = 0; i <= 128; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 128); x.moveTo(0, i); x.lineTo(128, i); x.stroke(); } }) }),
+    sol: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, map: dessin(128, 128, x => { const h = suiteHasard(3); x.fillStyle = '#ececec'; x.fillRect(0, 0, 128, 128); for (let i = 0; i < 3000; i++) { const v = 170 + h() * 85 | 0; x.fillStyle = `rgba(${v},${v},${v},.6)`; x.fillRect(h() * 128, h() * 128, 1.6, 1.6); } }) }),
+    paves: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, map: dessin(128, 128, x => { const h = suiteHasard(4); x.fillStyle = '#b8b0a8'; x.fillRect(0, 0, 128, 128); for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) { const v = 205 + h() * 50 | 0; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i * 32 + (j % 2) * 16 + 1, j * 16 + 1, 30, 14); } }) })
+  };
+  let circuit = null, groupe = null, reste = [], tSol = 0; const A = V(0, 0, 0), traces = [], gene = (x, z) => traces.some(v => Math.hypot(v[0] - x, v[1] - z) < 1.1);
+  function vider() { traces.length = 0; if (groupe) { scene.remove(groupe); groupe.children.forEach(o => o.geometry.dispose()); } groupe = null; reste = []; }
+  function charger(p) {
+    vider(); circuit = p; const L = RELEVE.map(q => ({ ...q, P: q.L.map(v => p.versXZ(...v)) })).filter(q => q.P.some(v => p.proche(v[0], v[1]).d < 70));
+    lus.clear(); occupe = 0; groupe = new THREE.Group(); scene.add(groupe); if (!L.length) return eaux(p); reste = L.map(q => ({ q, x: q.P[q.P.length >> 1][0], z: q.P[q.P.length >> 1][1] }));
+    for (const [la, lo, l] of PAVES) { const [x, z] = p.versXZ(la, lo); reste.push({ q: { k: 'paves', l }, x, z }); } { const [x, z] = p.versXZ(ROUGE[0], ROUGE[1]); reste.push({ q: { k: 'trottoir', l: ROUGE[2] }, x, z }); } eaux(p);
+  }
+  function batir(p, { q, x: cx, z: cz }) {
+    const B = {}, C = c => new THREE.Color(c), quad = (m, a, b, c, d, k, l, h, u0 = 0) => { const o = B[m] ||= { pos: [], col: [], uv: [] }; if ((m === 'sol' || m === 'paves') && (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) < -.01) { [a, b, c, d] = [b, a, d, c]; } for (const [v, u] of [[a, [u0, 0]], [b, [u0 + l, 0]], [c, [u0 + l, h]], [a, [u0, 0]], [c, [u0 + l, h]], [d, [u0, h]]]) { o.pos.push(...v); o.col.push(k.r, k.g, k.b); o.uv.push(...u); } };
+    const sol = (x, z) => monde.solFin(x, z), pose0 = (x, y, z, w, h, k) => { const Q = [[-w, -w], [w, -w], [w, w], [-w, w]].map(v => [x + v[0] / 2, z + v[1] / 2]); Q.forEach((v, i) => { const n = Q[(i + 1) % 4]; quad('mur', [v[0], y, v[1]], [n[0], y, n[1]], [n[0], y + h, n[1]], [v[0], y + h, v[1]], k, .1, .5); }); };
+    if (q.k === 'eau') {   // ruban d'eau au fond du lit creusé par le laser
+      const T = []; for (let i = 0; i + 1 < q.P.length; i++) { const a = q.P[i], b = q.P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 5)); for (let k = i ? 1 : 0; k <= n; k++) T.push([melange(a[0], b[0], k / n), melange(a[1], b[1], k / n)]); }
+      const Y = T.map(([x, z], i) => { const a = T[Math.max(0, i - 1)], b = T[Math.min(T.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; let y = 1e9; for (const e of [-.5, -.25, 0, .25, .5]) y = Math.min(y, sol(x + nx * e * q.l, z + nz * e * q.l)); return { y, nx, nz }; }), Y2 = Y.map((v, i) => { let m = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(Y.length - 1, i + 3); j++) { m += Y[j].y; n++; } return Math.min(v.y + .35, m / n + .22); });
+      const pos = [], uv = [], ind = [], nc = Math.max(1, Math.ceil(q.l * 1.1 / 5)); T.forEach(([x, z], i) => { for (let c = 0; c <= nc; c++) { const e = (c / nc - .5) * q.l * 1.1, vx = x + Y[i].nx * e, vz = z + Y[i].nz * e, r = p.proche(vx, vz); let y = Y2[i]; if (r.d < p.demi[r.i] + 12) y = Math.min(y, p.Y[r.i] - 1.3 - .25 * Math.max(0, 5 - r.d)); pos.push(vx, y, vz); uv.push(vx / 9, vz / 9); if (i && c) { const k = i * (nc + 1) + c, m = k - nc - 1; ind.push(m - 1, m, k - 1, m, k, k - 1); } } });
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setIndex(ind); matR ||= Object.assign(matEauReelle.clone(), { side: THREE.DoubleSide, normalMap: matEauReelle.normalMap }); matR.color.set('#4d8078'); const m = new THREE.Mesh(g, matR); m.receiveShadow = true; groupe.add(m); return;
+    }
+    if (q.k === 'pont') {   // parapets : maçonnerie pour un petit pont, garde-corps métallique au-delà de 14 m
+      const n = Math.max(1, Math.ceil(q.l / 2 / p.pas)), F = (i, e, h) => { i = (i + p.N) % p.N; const a = (i - 1 + p.N) % p.N, b = (i + 1) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a], l = Math.hypot(tx, tz) || 1; return [p.X[i] - tz / l * e, p.Y[i] + p.leve[i] + h, p.Z[i] + tx / l * e]; }, metal = q.l > 14, m = BEARN2(p) && !metal ? 'galets' : 'mur', K = C(m === 'galets' ? '#fff' : '#b7afa0'), D = C('#c9c2b3'), V2 = C('#6f8078');
+      for (let o = -n; o < n; o++) { const i = q.i + o, j = i + 1; for (const s of [-1, 1]) { const a = s * (p.demi[(i + p.N) % p.N] + .55), b = a + s * .32, h = metal ? .22 : .85; for (const [e, y0, y1] of [[a, -.1, h], [b, -2.6, h]]) quad(m, F(i, e, y0), F(j, e, y0), F(j, e, y1), F(i, e, y1), K, p.pas / 1.3, (y1 - y0) / 1.3, o * p.pas / 1.3); quad('mur', F(i, a - s * .05, h), F(j, a - s * .05, h), F(j, b + s * .05, h), F(i, b + s * .05, h), D, 2, .2);
+          if (o === -n || o === n - 1) { const w = o === -n ? i : j; quad(m, F(w, a, -.1), F(w, b, -.1), F(w, b, h), F(w, a, h), K, .3, .7); }
+          if (metal) for (const y of [.55, .85, 1.12]) quad('mur', F(i, a + s * .15, y), F(j, a + s * .15, y), F(j, a + s * .15, y + .06), F(i, a + s * .15, y + .06), V2, 2, .1); if (metal) for (let u = 0; u < 3; u++) { const A1 = F(i, a + s * .15, 0), A2 = F(j, a + s * .15, 0); pose0(melange(A1[0], A2[0], u / 3), melange(A1[1], A2[1], u / 3) + .2, melange(A1[2], A2[2], u / 3), .06, .98, V2); } } }
+    } else if (q.k === 'paves' || q.k === 'trottoir') {   // bandes qui suivent la chaussée
+      const k = C(q.k === 'paves' ? '#a8786c' : '#77584f'), bord = C('#a9a69e'), gris = C('#8f8c85'), I = []; for (let i = 0; i < p.N; i++) if (Math.hypot(p.X[i] - cx, p.Z[i] - cz) < q.l / (q.k === 'paves' ? 2 : 1) && !p.deja?.[i]) I.push(i);
+      const V1 = (i, e, h) => { const a = (i - 1 + p.N) % p.N, b = (i + 1) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a], l = Math.hypot(tx, tz) || 1; return [p.X[i] - tz / l * e, p.Y[i] + p.leve[i] + h, p.Z[i] + tx / l * e]; };
+      for (const i of I) { const j = (i + 1) % p.N; if (!I.includes(j)) continue; const d = Math.min(p.demi[i], p.demi[j]), u = i * p.pas;
+        if (q.k === 'paves') { for (const [e, f] of [[-d, 0], [0, d]]) quad('paves', V1(i, e, .03), V1(j, e, .03), V1(j, f, .03), V1(i, f, .03), k, p.pas / 1.6, d / 1.6, u / 1.6); continue; }
+        for (const s of [-1, 1]) { const m = V1(i, s * (d + 1), 0), n = V1(j, s * (d + 1), 0); if (croisement(m[0], m[2]) || croisement(n[0], n[2])) continue; const e = s * (d + .02), f = s * (d + .18), g = s * (d + 1.5); quad('sol', V1(i, e, -.05), V1(j, e, -.05), V1(j, e, .13), V1(i, e, .13), gris, 2, .1); quad('sol', V1(i, e, .13), V1(j, e, .13), V1(j, f, .13), V1(i, f, .13), bord, 2, .1); quad('sol', V1(i, f, .12), V1(j, f, .12), V1(j, g, .1), V1(i, g, .1), k, 2.5, .7, u / 2); quad('sol', V1(i, g, .1), V1(j, g, .1), V1(j, g * 1.04, -.5), V1(i, g * 1.04, -.5), k, 2.5, .3); } }
+    } else {
+      // le tracé, un point tous les 1,2 m, toujours au-delà du trottoir
+      const T = []; let lg = 0; for (let i = 0; i + 1 < q.P.length; i++) { const a = q.P[i], b = q.P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / 1.2)); for (let k = i ? 1 : 0; k <= n; k++) T.push([melange(a[0], b[0], k / n), melange(a[1], b[1], k / n)]); }
+      const marge = q.k === 'haie' ? 1.65 + q.l / 2 : 1.65; for (const v of T) { const r = p.proche(v[0], v[1]), m = p.demi[r.i] + marge; if (r.d < m) { const dx = v[0] - p.X[r.i], dz = v[1] - p.Z[r.i], a = (r.i + 1) % p.N, tx = p.X[a] - p.X[r.i], tz = p.Z[a] - p.Z[r.i], l = Math.hypot(tx, tz) || 1, s = Math.sign(-dx * tz + dz * tx) || 1; v[0] += -tz / l * s * (m - r.d); v[1] += tx / l * s * (m - r.d); } }
+      const nor = T.map((v, i) => { const a = T[Math.max(0, i - 1)], b = T[Math.min(T.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; }), y = T.map(v => sol(v[0], v[1])), at = (i, e, h) => [T[i][0] + nor[i][0] * e, y[i] + h, T[i][1] + nor[i][1] * e];
+      const lisse = (m, y0, y1, w, k, kt, l, ec) => { for (let i = 0; i + 1 < T.length; i++) { const j = i + 1, d = Math.hypot(T[j][0] - T[i][0], T[j][1] - T[i][1]); for (const s of [-1, 1]) quad(m, at(i, s * w, y0), at(j, s * w, y0), at(j, s * w, y1), at(i, s * w, y1), k, d / ec, (y1 - y0) / ec, l * i); quad(m, at(i, -w, y1), at(j, -w, y1), at(j, w, y1), at(i, w, y1), kt, d / ec, 2 * w / ec, l * i); } for (const i of [0, T.length - 1]) quad(m, at(i, -w, y0), at(i, w, y0), at(i, w, y1), at(i, -w, y1), k, 2 * w / ec, (y1 - y0) / ec); };
+      const haie = (y0, y1, w, dec, c) => {   // volume taillé, un peu irrégulier
+        const h = suiteHasard(T.length * 31 + 7), R = T.map(() => [0, 0, 0, 0, 0, 0].map(() => (h() - .5) * .2)), K = C(c || '#5f7a3c'), S = i => [[-w * .92, y0], [-w, (y0 + y1) * .5], [-w * .8, y1 - .06], [w * .8, y1 - .06], [w, (y0 + y1) * .5], [w * .92, y0]].map(([e, v], n) => at(i, dec + e + R[i][n], v + (v > y0 ? R[i][(n + 2) % 6] * .7 : 0)));
+        let a = S(0); const bout = P => { for (let n = 1; n < 5; n++) quad('haie', P[0], P[n], P[n + 1], P[0], K, .8, .8); }; bout(a); for (let i = 1; i < T.length; i++) { const b = S(i); for (let n = 0; n < 5; n++) quad('haie', a[n], b[n], b[n + 1], a[n + 1], K.clone().multiplyScalar(n === 2 ? 1.25 : n === 0 || n === 4 ? .8 : 1), .8, .5, i * .8); a = b; } bout(a);
+      };
+      const pose = (x, y0, z, w, h, k, a = 0) => { const c = Math.cos(a) * w / 2, s = Math.sin(a) * w / 2, Q = [[-c + s, -s - c], [c + s, s - c], [c - s, s + c], [-c - s, -s + c]].map(v => [x + v[0], z + v[1]]); Q.forEach((v, i) => { const n = Q[(i + 1) % 4]; quad('mur', [v[0], y0, v[1]], [n[0], y0, n[1]], [n[0], y0 + h, n[1]], [v[0], y0 + h, v[1]], k, .2, 1); }); quad('mur', ...Q.map(v => [v[0], y0 + h, v[1]]), k, .2, .2); };
+      for (const v of T) traces.push([v[0], v[1]]);
+      const m0 = p.proche(T[T.length >> 1][0], T[T.length >> 1][1]), im = T.length >> 1, dehors = Math.sign((T[im][0] - p.X[m0.i]) * nor[im][0] + (T[im][1] - p.Z[m0.i]) * nor[im][1]) || 1;   // côté jardin
+      if (q.k === 'mur') { lisse('mur', -.6, q.h, .1, C(q.c), C(q.c), .6, 2); lisse('mur', q.h, q.h + .09, .17, C(q.t), C(q.t), .6, 2); if (q.haie) haie(.2, q.h + q.haie, .45, dehors * .66, q.feuille); }
+      else if (q.k === 'galets') lisse('galets', -.6, q.h, .17, C('#fff'), C('#cfc8ba'), .6, 1.3);
+      else if (q.k === 'haie') haie(-.3, q.h, q.l / 2, 0, q.feuille);
+      else if (q.k === 'grillage') { lisse('mur', -.6, .42, .09, C('#a7a49b'), C('#b5b2a9'), .6, 2); for (let i = 0; i + 1 < T.length; i++) quad('grille', at(i, 0, .4), at(i + 1, 0, .4), at(i + 1, 0, 1.75), at(i, 0, 1.75), C('#fff'), 2.4, 2.7, i * 2.4); for (let i = 0; i < T.length; i += 2) pose(T[i][0], y[i] + .3, T[i][1], .055, 1.6, C(i % 6 ? '#6f8f7f' : '#8a6a4c')); if (!q.nu) haie(.1, 1.45, .4, dehors * .75, '#66803c'); }
+      else if (q.k === 'barriere') { const G = C(q.c || '#a39c90'), Gb = C(q.c || '#b3aca0'); for (let i = 0; i < T.length; i += 2) { const a = Math.atan2(nor[i][1], nor[i][0]); pose(T[i][0], y[i] - .4, T[i][1], .2, 1.5, G, a); } for (const h of [.42, .84]) for (let i = 0; i + 1 < T.length; i++) { const j = i + 1; for (const [e, f, g, k] of [[-.05, 0, .05, G], [.05, 0, .05, G], [-.05, .13, .05, Gb]]) e === -.05 && f ? quad('mur', at(i, -.05, h + .13), at(j, -.05, h + .13), at(j, .05, h + .13), at(i, .05, h + .13), k, .6, .1) : quad('mur', at(i, e, h), at(j, e, h), at(j, e, h + .13), at(i, e, h + .13), k, .6, .1); } }
+    }
+    const mats = matieres(); for (const m in B) { const o = B[m], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2)); g.computeVertexNormals(); if (m === 'sol' || m === 'paves') { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (Math.abs(n.getY(i)) > .5) n.setXYZ(i, 0, 1, 0); } const e = new THREE.Mesh(g, mats[m]); e.castShadow = m === 'mur' || m === 'haie'; e.receiveShadow = true; groupe.add(e); }
+  }
+  // Partout ailleurs : le laser de l'IGN (vu du ciel) montre les murets et les haies du bord de route. On le lit par tronçons de 90 m, juste devant le cycliste.
+  const TR = 90, lus = new Set(), VERT = c => c && c[1] > c[0] * 1.04 && c[1] > c[2] * 1.08; let occupe = 0;
+  async function lireLaser(p, k) {
+    const n = Math.round(TR / p.pas), i0 = k * n; let a = 1e9, b = -1e9, c = 1e9, d = -1e9; const I = []; for (let q = 0; q <= n; q++) { const i = i0 + q; if (i >= p.N) break; if (p.deja?.[i]) continue; I.push(i); a = Math.min(a, p.X[i]); b = Math.max(b, p.X[i]); c = Math.min(c, p.Z[i]); d = Math.max(d, p.Z[i]); }
+    if (I.length < 4) return; a -= 13; c -= 13; const l = b - a + 13, h = d - c + 13, nx = Math.ceil(l / .5), nz = Math.ceil(h / .5), T = await lidar(p, 'MNS', a, c, l, nx, h, nz); if (p !== parcours) return;
+    const alt = (x, z) => T[borne(Math.floor((z - c) / h * nz), 0, nz - 1) * nx + borne(Math.floor((x - a) / l * nx), 0, nx - 1)], trouve = detecter(p, I, alt); for (const q of trouve) { const m = q.P.length >> 1; batir(p, { q, x: q.P[m][0], z: q.P[m][1] }); }
+  }
+  function detecter(p, I, alt) {
+    const sortie = [], pasS = 1.25;
+    for (const s of [-1, 1]) {
+      let C = null; const fin = () => { if (C && C.length >= 6) {
+          const med = f => C.map(f).sort((u, v) => u - v)[C.length >> 1], h = med(q => q.h), w = med(q => q.w), vert = C.filter(q => VERT(monde.photoEn?.(q.x, q.z))).length > C.length * .5, P = C.map((q, i) => { let e = 0, n = 0; for (let j = Math.max(0, i - 2); j <= Math.min(C.length - 1, i + 2); j++) { e += C[j].e; n++; } e /= n; return [q.cx + q.nx * e, q.cz + q.nz * e]; }).filter((q, i, L) => i % 2 === 0 || i === L.length - 1);
+          if (w > 1 || (vert && h > 1.1) || h > 1.9) sortie.push({ k: 'haie', h: borne(h, .7, 3), l: borne(w, .8, 2), P, auto: 1 }); else { const g = hasard(P[0][0], P[0][1]); sortie.push({ k: BEARN2(p) && g < .16 ? 'galets' : 'mur', h: borne(h, .5, 1.8), c: BEARN2(p) ? ['#ddceb2', '#e6dcc6', '#efece4', '#d6c6a8'][g * 4 | 0] : '#d2cabb', t: '#aba08d', P, auto: 1 }); }
+        } C = null; };
+      let trou = 0; for (let q = 0; q + 1 < I.length; q++) { const i = I[q], j = I[q + 1]; if (j !== i + 1) { fin(); continue; } const tx = p.X[j] - p.X[i], tz = p.Z[j] - p.Z[i], L = Math.hypot(tx, tz) || 1, nx = -tz / L * s, nz = tx / L * s, m = Math.max(1, Math.round(L / pasS));
+        for (let u = 0; u < m; u++) {
+          const cx = melange(p.X[i], p.X[j], u / m), cz = melange(p.Z[i], p.Z[j], u / m), e0 = p.demi[i] + 1.2, H = []; for (let e = e0; e < 11.5; e += .4) H.push(alt(cx + nx * e, cz + nz * e)); let bas = H[0], ok = null;
+          for (let v = 0; v < H.length; v++) { if (!(H[v] === H[v])) break; if (H[v] - bas > .42) { let haut = H[v], f = v; while (f < H.length && H[f] - bas > Math.max(.3, (haut - bas) * .45)) { haut = Math.max(haut, H[f]); f++; if (haut - bas > 3.3 || f - v > 6) break; } const w = (f - v) * .4; if (haut - bas < 3.3 && f - v <= 6 && f < H.length) ok = { e: e0 + (v + (f - v - 1) / 2) * .4, h: haut - bas, w, cx, cz, nx, nz, x: cx + nx * (e0 + v * .4), z: cz + nz * (e0 + v * .4) }; break; } bas = Math.min(bas, H[v]) * .6 + H[v] * .4; }
+          if (ok && traces.some(v => Math.hypot(v[0] - ok.x, v[1] - ok.z) < 5)) ok = null;
+          if (!ok) { if (C && ++trou > 1) fin(); continue; } trou = 0; if (C && Math.abs(C.at(-1).e - ok.e) > .95) fin(); (C ||= []).push(ok);
+        } }
+      fin();
+    }
+    return sortie;
+  }
+  const BEARN2 = p => { const [la, lo] = p.versLatLon((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2); return la > 42.9 && la < 43.65 && lo > -1 && lo < .1; };
+  // Rivières et ruisseaux : tracé et largeur de l'IGN. Ponts : là où ta route les franchit
+  const LARGEURS = [[/plus de 50/i, 55], [/15 et 50/, 22], [/5 et 15/, 9], [/0 et 5/, 2.4]]; let matR = null;
+  function eaux(p) { ruisseaux(p, reste); for (const q of p.ponts) reste.push({ q: { k: 'pont', l: q.l, i: q.i }, x: q.x, z: q.z }); }
+  function preparer(p) { p.ponts = []; try { ruisseaux(p, null); } catch (e) { p.ponts = []; console.warn('Ponts :', e.message); } }
+  function ruisseaux(p, reste) {
+    for (const f of p.hydro || []) { const G = f.geometry; if (!G || +f.properties.position_par_rapport_au_sol < 0) continue; const l = (LARGEURS.find(q => q[0].test(f.properties.classe_de_largeur || '')) || [0, 4])[1]; if (/intermittent/i.test(f.properties.persistance || '') && l < 3 && !f.properties.cpx_toponyme_de_cours_d_eau) continue;
+      for (const L of G.type === 'MultiLineString' ? G.coordinates : [G.coordinates]) { if (!reste) { for (let i = 0; i + 1 < L.length; i++) franchir(p, p.versXZ(L[i][1], L[i][0]), p.versXZ(L[i + 1][1], L[i + 1][0]), l); continue; } let P = []; const pose = () => { if (P.length > 1) reste.push({ q: { k: 'eau', l, P }, x: P[P.length >> 1][0], z: P[P.length >> 1][1] }); P = []; }; for (const v of L) { const q = p.versXZ(v[1], v[0]); if (p.proche(q[0], q[1]).d < 240 + l) { P.push(q); if (P.length > 24) { const d = P.at(-1); pose(); P = [d]; } } else { P.push(q); pose(); P = [q]; } } if (P.length > 1 && P.some(q => p.proche(q[0], q[1]).d < 260)) pose(); } }
+  }
+  function franchir(p, a, b, l) {   // la route coupe-t-elle ce bout de rivière ?
+    const m = p.proche((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), R = Math.hypot(b[0] - a[0], b[1] - a[1]) / 2 + 12; if (m.d > R) return; const n = Math.ceil(R / p.pas) + 3;
+    for (let o = -n; o < n; o++) { const i = (m.i + o + p.N) % p.N, j = (i + 1) % p.N, rx = p.X[j] - p.X[i], rz = p.Z[j] - p.Z[i], sx = b[0] - a[0], sz = b[1] - a[1], D = rx * sz - rz * sx; if (Math.abs(D) < 1e-6) continue; const t = ((a[0] - p.X[i]) * sz - (a[1] - p.Z[i]) * sx) / D, u = ((a[0] - p.X[i]) * rz - (a[1] - p.Z[i]) * rx) / D; if (t < 0 || t >= 1 || u < 0 || u >= 1) continue;
+      const x = p.X[i] + rx * t, z = p.Z[i] + rz * t; if (p.ponts.some(q => Math.hypot(q.x - x, q.z - z) < Math.max(14, q.l * .6))) return; const lg = l / Math.max(.45, Math.abs(D) / (Math.hypot(rx, rz) * Math.hypot(sx, sz))) + 3; p.ponts.push({ x, z, l: lg, i }); return; }
+  }
+  let rues = []; const croisement = (x, z) => rues.some(([a, b, c, d]) => { const ex = c - a, ez = d - b, t = borne(((x - a) * ex + (z - b) * ez) / (ex * ex + ez * ez), 0, 1); return Math.hypot(a + ex * t - x, b + ez * t - z) < 3.6; });
+  const RUES = [[43.2949556, -.3129287, 43.2944539, -.3131427], [43.2947822, -.3120941, 43.2952767, -.3117355], [43.2947822, -.3120941, 43.294248, -.3126427], [43.29512, -.31359, 43.2948, -.31366]];   // rues et entrées qui coupent le trottoir
+  const pret = (x, z) => monde.pave.get(Math.floor(x / (4 * monde.TUILE)) + ',' + Math.floor(z / (4 * monde.TUILE)))?.mnt;
+  function suivre(t, s) {
+    const p = parcours; if (p !== circuit || !groupe || t - tSol < 500) return; tSol = t; p.point(s, A);
+    if (p.laser && !occupe && !reste.some(q => q.q.L && Math.hypot(q.x - A.x, q.z - A.z) < 400)) for (const d of [0, 1, 2, 3, 4, -1]) { const nk = Math.ceil(p.N * p.pas / TR), k = ((Math.floor(s / TR) + d) % nk + nk) % nk; if (lus.has(k)) continue; const i = Math.min(p.N - 1, Math.round(k * TR / p.pas)); if (!pret(p.X[i], p.Z[i])) break; lus.add(k); occupe = 1; lireLaser(p, k).catch(() => {}).finally(() => { occupe = 0; }); break; }
+    for (const o of groupe.children) { const c = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); o.visible = Math.hypot(c.center.x - A.x, c.center.z - A.z) - c.radius < 420; }
+    if (!reste.length) return;
+    const k = reste.findIndex(q => Math.hypot(q.x - A.x, q.z - A.z) < 520 && pret(q.x, q.z)); if (k < 0) return;
+    rues = RUES.map(([a, b, c, d]) => [...p.versXZ(a, b), ...p.versXZ(c, d)]); const [q] = reste.splice(k, 1); batir(p, q);
+  }
+  return { charger, suivre, vider, gene, detecter, preparer, get ponts() { return circuit?.ponts || []; }, get groupe() { return groupe; }, get reste() { return reste.length; } };
+})();
+
 // --- Antennes (vraie place et vraie hauteur, IGN) et feux tricolores (OpenStreetMap)
 const mobilier = (() => {
   const antennes = [], feux = [], mPylone = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, metalness: .25 }), eteint = new THREE.MeshBasicMaterial({ color: '#241f1c' }), couleurs = { vert: new THREE.MeshBasicMaterial({ color: '#2cf08a' }), orange: new THREE.MeshBasicMaterial({ color: '#ffab1f' }), rouge: new THREE.MeshBasicMaterial({ color: '#ff3524' }) }, balise = new THREE.MeshBasicMaterial({ color: '#ff2a1a' }); let circuit = null, tSol = 0;
@@ -2724,7 +2896,7 @@ const spectateurs = (() => {
     const n = 1 + Math.floor(hs(g.k, 2) * (village ? 6 : 3.4)), band = hs(g.k, 3) < (village ? .4 : .22) && n > 1 ? Math.floor(hs(g.k, 4) * 3) : -1;
     for (let i = 0; i < n; i++) {
       const a = Math.floor(i / 3) * 1.05 + (hs(g.k + i * 31, 5) - .5) * .45, e = g.e + 1.25 + (i % 3) * .78 + (hs(g.k + i * 17, 6) - .5) * .25 + Math.floor(i / 3) * .3, x = g.x + g.ux * a - g.uz * g.cote * e, z = g.z + g.uz * a + g.ux * g.cote * e; if (!panneaux.libre(p, x, z)) continue;
-      const enfant = hs(g.k + i * 13, 7) < .22, c = (L, q) => L[Math.floor(hs(g.k + i * 29, q) * L.length)]; g.gens.push({ x, z, y: g.y - .12, t: enfant ? .62 + .16 * hs(g.k + i, 8) : .94 + .12 * hs(g.k + i, 9), peau: c(PEAUX, 10), haut: c(HAUTS, 11), bas: c(BAS, 12), chev: c(CHEV, 13), ph: hs(g.k + i, 14), tape: hs(g.k + i, 15) < .5 ? 1 : 0, g });
+      const enfant = hs(g.k + i * 13, 7) < .22, c = (L, q) => L[Math.floor(hs(g.k + i * 29, q) * L.length)]; if (clotures.gene(x, z)) continue; g.gens.push({ x, z, y: g.y - .12, t: enfant ? .62 + .16 * hs(g.k + i, 8) : .94 + .12 * hs(g.k + i, 9), peau: c(PEAUX, 10), haut: c(HAUTS, 11), bas: c(BAS, 12), chev: c(CHEV, 13), ph: hs(g.k + i, 14), tape: hs(g.k + i, 15) < .5 ? 1 : 0, g });
     }
     if (band >= 0 && g.gens.length > 1) { const l = banderoles[band].userData.l, e = g.e + .75 + l / 2, a = -.42; g.band = { i: band, x: g.x + g.ux * a - g.uz * g.cote * e, z: g.z + g.uz * a + g.ux * g.cote * e, y: g.y + .85, l }; }
   }
@@ -2885,7 +3057,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v28';
+const VERSION = 'v29';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -3420,8 +3592,8 @@ async function installer(points, reel = true) {
   if (reel) try { await avecDelai(altitudesLaser(p), 60000, 'trop long'); } catch (e) { console.warn('Altitudes laser indisponibles :', e.message); }
   let geo = null; if (reel) try { geo = await chargerReel(p); } catch (e) { console.warn('Paysage réel indisponible :', e.message); }
   $('chargement').textContent = 'Construction du relief…'; await attendre(30);
-  photos.vider(); monde?.detruire(); parcours = p; monde = construireMonde(p, geo); 
-  trafic.vider(); if (reel) mobilier.charger(p); panneaux.vider(); if (!reel) panneaux.pret = true; else panneaux.charger(p).finally(() => { if (parcours === p) panneaux.pret = true; }).catch(e => console.warn('Panneaux des villages indisponibles :', e.message));
+  photos.vider(); monde?.detruire(); parcours = p; clotures.preparer(p); monde = construireMonde(p, geo); 
+  trafic.vider(); if (reel) { mobilier.charger(p); try { clotures.charger(p); } catch (e) { console.warn('Clôtures :', e.message); } } else clotures.vider(); panneaux.vider(); if (!reel) panneaux.pret = true; else panneaux.charger(p).finally(() => { if (parcours === p) panneaux.pret = true; }).catch(e => console.warn('Panneaux des villages indisponibles :', e.message));
   try { reference.preparer(p, points); } catch (e) { console.warn('Référence :', e.message); }
   etat.metres = p.allerRetour ? 15 : 0; etat.parcouru = 0; etat.vitesse = 0; w.metres0 = 0; departFait = false; arche.visible = false;
   monde.suivre(p.X[0], p.Z[0], true); dessinerFonds();
@@ -3818,7 +3990,7 @@ photos.avancer(etat.metres - 6.2, dt);
   vuesCam.placer(dt, t, s, dx / l, dz / l, enPhoto);
   lointain.position.set(camera.position.x, (parcours.y0 + parcours.y1) / 2 - 60, camera.position.z);
 
-  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); reference.suivre(dt, s); mobilier.suivre(t, s); spectateurs.suivre(t, s); try { animaux.suivre(t, dt, s, dx / l, dz / l); } catch (e) { if (!animaux.panne) { animaux.panne = true; console.warn('Animaux :', e.message); } } son.suivre(t, dt, cad, s);
+  meteo.avancer(dt, dx / l, dz / l); trafic.avancer(dt, s); reference.suivre(dt, s); mobilier.suivre(t, s); clotures.suivre(t, s); spectateurs.suivre(t, s); try { animaux.suivre(t, dt, s, dx / l, dz / l); } catch (e) { if (!animaux.panne) { animaux.panne = true; console.warn('Animaux :', e.message); } } son.suivre(t, dt, cad, s);
   const plein = photos.force >= 1;
   if (!plein || !photos.couvert(s - 6.2, 300)) monde.suivre(pA.x, pA.z, false);   // la 3D n'est chargée que là où elle servira
   const ombres = !enPhoto && qualite.niveau < 2;
@@ -3841,7 +4013,7 @@ photos.avancer(etat.metres - 6.2, dt);
 
   appareil.saisir();
   if (t - tHud > 200) {
-    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs : Panoramax CC BY-SA. Feux © OpenStreetMap. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
+    tHud = t; const cr = photos.force > .5 ? photos.credit : monde.geo ? 'Photos, LiDAR HD, bâtiments, routes © IGN. Couleur des murs, clôtures : Panoramax (CC BY-SA 4.0 ou Licence Ouverte 2.0). Feux © OpenStreetMap. Relief lointain : Tilezen Jörð' + meteo.attributions() : ''; if ($('credits').textContent !== cr) $('credits').textContent = cr; $('credits').hidden = !cr;
     simulerPente(pente); nomVue(); meteo.etiquettes(); majSeance(); dessinerPosition(pA, pente); reference.afficher(); deplacement.maj();
     $('vWatts').textContent = Math.round(effort.watts); $('vWkg').textContent = poids ? virgule(effort.watts / poids) : '--'; $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); majEcran(effort, pente); $('vDistance').textContent = virgule(etat.parcouru / 1000);
@@ -3860,7 +4032,7 @@ photos.avancer(etat.metres - 6.2, dt);
    ===================================================================== */
 changerFtp(w.ftp); w.dernier = performance.now(); setInterval(() => { avancerSeance(); son.compter(); enregistrer(); }, 200);
 redimensionner(); requestAnimationFrame(image); preparerAccueil();
-window.simu = { mobilier, reference, animaux, heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
+window.simu = { clotures, mobilier, reference, animaux, heures, appareil, vuesCam, trafic, spectateurs, son, panneaux, meteo, ajusterToit, decouper, qualite, foret, herbes, pas: () => { avancerSeance(); enregistrer(); }, avatar, camera, photos, etat, w, ftms, scene, rendu, get parcours() { return parcours; }, get monde() { return monde; } };   // pour les curieux, dans la console
 </script>
 </body>
 </html>
