@@ -166,6 +166,8 @@
   #filtres { display: flex; gap: 6px; overflow-x: auto; padding: 0 3px 8px; flex: none; touch-action: pan-x; }
   #filtres button { min-height: 40px; padding: 0 13px; border-radius: 20px; font-size: 14px; white-space: nowrap; font-weight: 500; }
   #filtres button[aria-pressed="true"] { background: var(--accent); color: #1d2a10; }
+#sens { display: flex; gap: 8px; margin-top: 8px; flex: none; } #sens[hidden] { display: none; }
+#sens button { flex: 1; min-height: 44px; } #sens button[aria-pressed="true"] { background: #ffd23f; color: #10222b; border-color: #ffd23f; font-weight: 700; }
   .ajouter { margin-top: 8px; border-style: dashed; background: transparent; flex: none; }
   #capteurs { gap: 8px; } #capteurs .ble { min-height: 60px; flex: none; } #capteurs .ble span { font-size: 16px; }
   #capteurs .rang { margin-top: 6px; } #ftp2 { white-space: nowrap; }
@@ -285,7 +287,7 @@
       <label class="choix">Saison<select id="sSaison"></select></label>
       <label class="choix">Météo<select id="sMeteo"></select></label>
     </section>
-    <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX téléchargé</button></section>
+    <section aria-label="Parcours"><h2>Parcours</h2><div class="liste" id="listeParcours"></div><div id="sens" role="group" aria-label="Sens du parcours" hidden><button data-sens="0">Sens normal</button><button data-sens="1">Sens inverse</button></div><button class="ajouter" id="ajouterGpx">Ajouter un GPX téléchargé</button></section>
     <section aria-label="Séance"><h2>Séance</h2><div id="filtres"></div><div class="liste" id="listeSeances"></div><button class="ajouter" id="ajouterSeance">Ajouter une séance (.zwo, .erg, .mrc)</button></section>
   </div>
   <footer><div><div id="resume"></div><small style="color:var(--doux);font-size:10px">Sons de foule : starlite, Pierre Marshall, WebbFilmsUK (CC BY 4.0). Animaux : Amada44, Secretlondon (CC BY-SA 3.0). Via Wikimedia Commons</small></div><button id="rouler">Rouler</button></footer>
@@ -3057,7 +3059,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v29';
+const VERSION = 'v30';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -3283,7 +3285,7 @@ function majEcran(effort, pente) {
   $('vMontee').textContent = Math.round(cumul.montee); $('vDuree').textContent = hms(cumul.duree); $('vMoyenne').textContent = cumul.duree > 1 ? Math.round(cumul.travail / cumul.duree) : 0;
   document.querySelector('.eclairZone').style.color = c; $('zones').lastChild.style.left = placeZone(p) * 100 + '%'; $('avance').firstChild.style.width = tour / parcours.L * 100 + '%';
   $('vPente').textContent = Math.round(pente * 100) + ' %'; $('vPente').style.color = pente > .09 ? '#ff5a4d' : pente > .06 ? '#ff9a4a' : pente > .03 ? '#ffd23f' : '#fff';
-  $('nomRoute').textContent = parcoursCharge?.titre || 'Parcours'; $('resteRoute').textContent = virgule((parcours.L - tour) / 1000) + ' km';
+  $('nomRoute').textContent = titreCharge() || 'Parcours'; $('resteRoute').textContent = virgule((parcours.L - tour) / 1000) + ' km';
   for (const o of document.querySelectorAll('[data-v]')) { const t = $(o.dataset.v).textContent; if (o.textContent !== t) o.textContent = t; }
 }
 let cleListe = '';
@@ -3445,12 +3447,21 @@ const photos = (() => {
     const url = `https://api.panoramax.xyz/api/search?bbox=${[lonO, latS, lonE, latN].map(q => q.toFixed(6)).join(',')}&limit=1000`;
     let liste = []; try { liste = (await telecharger(url, q => q.json(), true)).features || []; etat.erreurPhotos = false; } catch (e) { etat.erreurPhotos = true; console.warn('Panoramax :', e.message); }
     if (v !== version) return;
+    // Le photographe quitte-t-il ta route (rue transversale, virage à un carrefour) ? Alors ses photos autour de cet endroit regardent ailleurs
+    const ECART_CAP = Math.cos(35 * Math.PI / 180), fuites = [], suite = (a, b) => String(a.collection) === String(b.collection);
+    const accord = (i, az) => { let m = -1; for (let e = -2; e <= 1; e++) { const a = (i + e + p.N) % p.N, b = (a + 2) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a]; m = Math.max(m, Math.abs(Math.sin(az) * tx - Math.cos(az) * tz) / (Math.hypot(tx, tz) || 1)); } return m; };
+    for (const f of liste) {
+      const q = f.properties || {}; if (!Number.isFinite(q['view:azimuth'])) continue; const [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]); let d = 1e9, i = 0;
+      for (const e of pts) { const g = Math.hypot(p.X[e[1]] - x, p.Z[e[1]] - z); if (g < d) { d = g; i = e[1]; } }
+      if (d < 30 && (d > 14 || accord(i, q['view:azimuth'] * Math.PI / 180) < ECART_CAP)) fuites.push({ f, x, z, r: q['geovisio:rank_in_collection'] });
+    }
+    const quitte = (f, x, z) => { const r = f.properties['geovisio:rank_in_collection']; return fuites.some(q => q.f === f || (suite(q.f, f) && Math.hypot(q.x - x, q.z - z) < 14 && !(Math.abs(q.r - r) > 3))); };
     const bons = [];
     for (const f of liste) {
       const q = f.properties || {}; if (q['pers:interior_orientation']?.field_of_view !== 360 || !Number.isFinite(q['view:azimuth'])) continue;
       const [x, z] = p.versXZ(f.geometry.coordinates[1], f.geometry.coordinates[0]); let d = 1e9, m = null;
       for (const e of pts) { const g = Math.hypot(p.X[e[1]] - x, p.Z[e[1]] - z); if (g < d) { d = g; m = e; } }
-      if (d > 14 || m[0] < k * SEG || m[0] >= (k + 1) * SEG) continue;
+      if (d > 14 || m[0] < k * SEG || m[0] >= (k + 1) * SEG || quitte(f, x, z) || Math.abs(q['pers:pitch'] || 0) > 35) continue;
       const a = m[1], b = (a + 2) % p.N, tx = p.X[b] - p.X[a], tz = p.Z[b] - p.Z[a], l = Math.hypot(tx, tz) || 1, az = q['view:azimuth'] * Math.PI / 180;
       const auteur = q['geovisio:producer'] || f.providers?.at(-1)?.name || 'contributeur', moyen = (q.collection?.semantics || []).find(e => e.key === 'transport')?.value;
       const genre = /^ign/i.test(auteur) ? 'ign' : moyen === 'car' ? 'voiture' : 'velo', s = m[0] + borne(((x - p.X[a]) * tx + (z - p.Z[a]) * tz) / l, -p.pas, p.pas), grille = Object.values(q['tiles:tile_matrix_sets'] || {})[0]?.tileMatrix?.[0];
@@ -3459,7 +3470,7 @@ const photos = (() => {
       if (Math.abs(sens) < .6 || (genre !== 'velo' && sens < 0)) continue;
       bons.push({
         s, d, sens, az, tangage: (q['pers:pitch'] || 0) * Math.PI / 180, roulis: (q['pers:roll'] || 0) * Math.PI / 180, serie: String(f.collection || q.collection), age: (Date.now() - Date.parse(q.datetime || 0)) / 3.15e10,
-        auteur, genre, haut: HAUTEUR_PHOTO[genre], voie: sens < 0 ? 2.1 : genre === 'velo' ? -.55 : .5, sd: f.assets?.sd?.href, tuiles: f.asset_templates?.tiles?.href, grille, tex: null, etat: 0,
+        auteur, licence: /etalab/i.test(q.license || '') ? 'Licence Ouverte 2.0' : 'CC BY-SA 4.0', genre, haut: HAUTEUR_PHOTO[genre], voie: sens < 0 ? 2.1 : genre === 'velo' ? -.55 : .5, sd: f.assets?.sd?.href, tuiles: f.asset_templates?.tiles?.href, grille, tex: null, etat: 0,
       });
     }
     trouves.set(k, bons); enchainer();
@@ -3485,8 +3496,8 @@ const photos = (() => {
       const g = f.grille;
       if (f.tuiles && g && g.matrixWidth >= 4) {
         const W = g.matrixWidth, H = g.matrixHeight, i = indexRoute(f.s), b = (i + 3) % parcours.N, cap = Math.atan2(parcours.X[b] - parcours.X[i], -(parcours.Z[b] - parcours.Z[i]));
-        const u = .5 + (cap - f.az) / (2 * Math.PI), nc = Math.min(W, Math.ceil(W / 2)), c0 = Math.round(u * W - nc / 2), l0 = Math.floor(H * .25), l1 = Math.max(l0, Math.ceil(H * .75) - 1), nl = l1 - l0 + 1;
-        c.width = 2048; c.height = 1024; const x = c.getContext('2d'), lx = 2048 / nc, ly = 1024 / nl;
+        const u = .5 + (cap - f.az) / (2 * Math.PI), nc = Math.min(W, Math.ceil(W / 2)), c0 = Math.round(u * W - nc / 2), tg = f.tangage / Math.PI, l0 = Math.max(0, Math.floor(H * Math.min(.25, .317 + tg))), l1 = Math.min(H - 1, Math.max(l0, Math.ceil(H * Math.max(.75, .722 + tg)) - 1)), nl = l1 - l0 + 1;   // appareil penché : on charge aussi le haut (ou le bas) de la photo
+        c.width = 2048; c.height = Math.min(2048, Math.round(2048 * nl / H)); const x = c.getContext('2d'), lx = 2048 / nc, ly = c.height / nl;
         await Promise.all(Array.from({ length: nc * nl }, (_, k) => { const a = k % nc, l = k / nc | 0; return imageWeb(f.tuiles.replace('{TileCol}', ((c0 + a) % W + W) % W).replace('{TileRow}', l0 + l), true).then(im => { x.drawImage(im, a * lx, l * ly, lx, ly); im.close(); }); }));
         f.f = [(c0 + nc / 2) / W, nc / W, l0 / H, nl / H];
       } else { const im = await imageWeb(f.sd, true); c.width = 2048; c.height = 1024; c.getContext('2d').drawImage(im, 0, 0, 2048, 1024); im.close(); f.f = [.5, 1, 0, 1]; }
@@ -3522,12 +3533,15 @@ const photos = (() => {
       if (A && s - A.s > 32) A = null;
       if (!A && B && B.s - s < 8) { A = B; B = null; }
       if (B && (!A || B.s - A.s > 45)) B = null;
+      if (A && force <= 0) {   // on ne quitte la 3D que si les photos se suivent sur au moins 60 m : pas de clignotement
+        let fin = A.s; for (const f of chemin) if (f.s > fin && f.etat !== 3) { if (f.s - fin > 32) break; fin = f.s; } if (fin < s + 60) A = B = null;
+      }
       force = borne(force + (A ? dt : -dt) * 1.4, 0, 1);
       if (A) {
         U.tA.value = A.tex; U.oA.value = s - A.s; U.hA.value = A.haut; U.mA.value = A.M; U.fA.value.set(...A.f); U.melange.value = 0;
         if (B) { U.tB.value = B.tex; U.oB.value = s - B.s; U.hB.value = B.haut; U.mB.value = B.M; U.fB.value.set(...B.f); U.melange.value = lisse(.55, 1, (s + 3 - A.s) / (B.s - A.s)); } else { U.tB.value = A.tex; U.mB.value = A.M; U.oB.value = s - A.s; U.hB.value = A.haut; }
         const k = U.melange.value, C = B || A; hauteur = melange(A.haut, C.haut, k); voie = melange(A.voie, C.voie, k);
-        const noms = [...new Set([A, B].filter(Boolean).map(f => f.auteur))].join(', '); this.credit = `Photos : ${noms}, Panoramax, CC BY-SA 4.0`;
+        const L = [A, B].filter(Boolean), seul = c => [...new Set(L.map(f => f[c]))].join(', '); this.credit = `Photos : ${seul('auteur')}, Panoramax, ${seul('licence')}`;
       } else if (!U.tA.value?.image) force = 0;
       if (!A && U.tA.value) { const t = U.tA.value; if (!chemin.some(f => f.tex === t)) force = 0; }
     },
@@ -3581,7 +3595,7 @@ const deplacement = (() => {
   const auKm = () => { const v = parseFloat($('depKm').value.replace(',', '.')); if (!(v >= 0 && v * 1000 < parcours.L)) { message(`Écris un kilomètre entre 0 et ${km(parcours.L)}.`, 3000); return; } $('depKm').blur(); aller(v * 1000); };
   $('depAller').onclick = auKm; $('depKm').onkeydown = e => { if (e.key === 'Enter') auKm(); };
   $('depCopier').onclick = async () => {
-    const s = ici(), v = village(s), t = `${parcoursCharge?.titre || 'Parcours'}, km ${km(s)}${v ? ', ' + v : ''} (${coord(s)}), ${VERSION}`;
+    const s = ici(), v = village(s), t = `${titreCharge() || 'Parcours'}, km ${km(s)}${v ? ', ' + v : ''} (${coord(s)}), ${VERSION}`;
     try { await navigator.clipboard.writeText(t); message('Position copiée. Colle-la dans ton message : ' + t, 4500); } catch { message('Copie impossible. Note ceci : ' + t, 9000); }
   };
   return { maj };
@@ -3623,8 +3637,14 @@ $('nomOui').onclick = () => {
   f.titre = nomDe(f.id, f.nom || f.fichier); memoire.ecrire('noms', JSON.stringify(nomsChoisis)); afficherParcours(); majResume();
 };
 $('nouveauNom').onkeydown = e => { if (e.key === 'Enter') $('nomOui').onclick(); else if (e.key === 'Escape') $('nomNon').onclick(); };
-const catalogue = []; let choixParcours = null, choixSeance = null, parcoursCharge = null, filtre = 'Toutes', mesSeances = [];
+const catalogue = []; let choixParcours = null, choixSeance = null, parcoursCharge = null, sensCharge = false, filtre = 'Toutes', mesSeances = [];
 
+// Sens du parcours : gardé pour chaque parcours. À l'envers, les heures du GPX n'ont plus de sens (la montée devient une descente) : pas d'avatar de référence
+let sensInverse = {}; try { sensInverse = JSON.parse(memoire.lire('sens', '{}')) || {}; } catch { /* aucun sens gardé */ }
+const estInverse = f => !!(f && f.source !== 'demo' && sensInverse[f.id]);
+const pointsDe = f => estInverse(f) ? [...f.points].reverse().map(q => ({ ...q, t: NaN })) : f.points;
+const infoDe = f => { if (!f.info || !estInverse(f)) return f.info; return f.points ? f.infoInverse ||= resumer(pointsDe(f)) : f.info; };
+const titreCharge = () => parcoursCharge ? parcoursCharge.titre + (sensCharge ? ' (sens inverse)' : '') : '';
 function resumer(pts) {   // distance, dénivelé et tracé simplifié d'un GPX
   let d = 0, dPlus = 0, ref = pts[0].alt; const k = Math.cos(pts[0].lat * Math.PI / 180), xy = pts.map(p => [p.lon * k * 111320, -p.lat * 110574]);
   for (let i = 1; i < pts.length; i++) { d += Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]); const e = pts[i].alt - ref; if (Math.abs(e) > 4) { if (e > 0) dPlus += e; ref = pts[i].alt; } }
@@ -3650,12 +3670,20 @@ async function listerDepot() {   // sur GitHub Pages : tous les .gpx du dépôt 
 const el = (balise, attributs = {}, ...enfants) => { const e = Object.assign(document.createElement(balise), attributs); e.append(...enfants); return e; };
 function boutonSupprimer(quoi, action) { let t = 0; const b = el('button', { className: 'suppr', textContent: '✕' }); b.setAttribute('aria-label', 'Supprimer ' + quoi); b.onclick = () => { if (Date.now() - t > 3000) { t = Date.now(); message(`Touche encore ✕ pour supprimer « ${quoi} ».`, 2800); } else action(); }; return b; }
 
+function afficherSens() {
+  const f = choixParcours; $('sens').hidden = !f || f.source === 'demo' || !!f.erreur;
+  for (const b of $('sens').querySelectorAll('button')) { b.setAttribute('aria-pressed', (b.dataset.sens === '1') === estInverse(f)); b.onclick = () => { if (b.dataset.sens === '1') sensInverse[f.id] = 1; else delete sensInverse[f.id]; memoire.ecrire('sens', JSON.stringify(sensInverse)); afficherParcours(); majResume(); }; }
+}
 function afficherParcours() {
+  afficherSens();
   $('listeParcours').replaceChildren(...catalogue.map(f => {
-    const vue = el('canvas', { width: 128, height: 112 }), txt = f.erreur ? f.erreur : f.info ? `${virgule(f.info.d / 1000)} km, D+ ${Math.round(f.info.dPlus)} m${f.info.boucle ? '' : ', aller-retour'}${f.info.duree ? `. Mon temps : ${hms(f.info.duree)}` : ''}` : 'Lecture…';
+    const vue = el('canvas', { width: 128, height: 112 }), txt = f.erreur ? f.erreur : f.info ? `${virgule(f.info.d / 1000)} km, D+ ${Math.round(f.info.dPlus)} m${f.info.boucle ? '' : ', aller-retour'}${estInverse(f) ? '. Sens inverse' : f.info.duree ? `. Mon temps : ${hms(f.info.duree)}` : ''}` : 'Lecture…';
     if (f.info) {
       const x = vue.getContext('2d'), X = f.info.xy.map(q => q[0]), Y = f.info.xy.map(q => q[1]), mm = v => v.reduce((a, q) => [Math.min(a[0], q), Math.max(a[1], q)], [1e12, -1e12]), [x0, x1] = mm(X), [y0, y1] = mm(Y), e = Math.min(112 / (x1 - x0 || 1), 96 / (y1 - y0 || 1));
-      x.lineWidth = 5; x.lineJoin = 'round'; x.strokeStyle = '#ffd23f'; x.beginPath(); f.info.xy.forEach(q => x.lineTo(64 + (q[0] - (x0 + x1) / 2) * e, 56 + (q[1] - (y0 + y1) / 2) * e)); x.stroke();
+      const P = infoDe(f).xy.map(q => [64 + (q[0] - (x0 + x1) / 2) * e, 56 + (q[1] - (y0 + y1) / 2) * e]); x.lineWidth = 5; x.lineJoin = 'round'; x.strokeStyle = '#ffd23f'; x.beginPath(); P.forEach(q => x.lineTo(...q)); x.stroke();
+      let j = 1, l = 0; while (j < P.length - 1 && l < 26) { l += Math.hypot(P[j][0] - P[j - 1][0], P[j][1] - P[j - 1][1]); j++; }   // point de départ et flèche : le sens dans lequel tu pars
+      let i = j; while (i > 0 && Math.hypot(P[j][0] - P[i][0], P[j][1] - P[i][1]) < 8) i--; x.save(); x.translate(...P[j]); x.rotate(Math.atan2(P[j][1] - P[i][1], P[j][0] - P[i][0])); x.fillStyle = '#fff'; x.strokeStyle = '#0b1c24'; x.lineWidth = 3; x.beginPath(); x.moveTo(12, 0); x.lineTo(-9, -10); x.lineTo(-9, 10); x.closePath(); x.stroke(); x.fill(); x.restore();
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(P[0][0], P[0][1], 6, 0, 6.3); x.fill();
     }
     const c = el('button', { className: 'carte', disabled: !!f.erreur }, vue, el('span', {}, el('b', { textContent: f.titre }), el('small', { textContent: txt }))); c.setAttribute('aria-pressed', f === choixParcours);
     c.onclick = () => { choixParcours = f; memoire.ecrire('parcours', f.id); afficherParcours(); majResume(); };
@@ -3675,9 +3703,9 @@ function afficherSeances() {
     return el('div', { className: 'ligne' }, c, ...(p.perso ? [boutonSupprimer(p.nom, () => { mesSeances = mesSeances.filter(q => q !== p); garderSeances(); if (choixSeance === p) choixSeance = PROGRAMMES[1]; afficherSeances(); majResume(); })] : []));
   }));
 }
-const memeSortie = () => parcoursCharge && choixParcours === parcoursCharge && choixSeance === programme && w.phase !== 'fini';
+const memeSortie = () => parcoursCharge && choixParcours === parcoursCharge && estInverse(choixParcours) === sensCharge && choixSeance === programme && w.phase !== 'fini';
 function majResume() {
-  $('resume').replaceChildren(...(choixParcours && choixSeance ? [el('b', { textContent: choixParcours.titre }), ' avec ', el('b', { textContent: choixSeance.nom }), ` (${dureeSeance(choixSeance).toLowerCase()})`] : ['Choisis un parcours et une séance.']));
+  $('resume').replaceChildren(...(choixParcours && choixSeance ? [el('b', { textContent: choixParcours.titre }), estInverse(choixParcours) ? ' (sens inverse) avec ' : ' avec ', el('b', { textContent: choixSeance.nom }), ` (${dureeSeance(choixSeance).toLowerCase()})`] : ['Choisis un parcours et une séance.']));
   $('rouler').disabled = !(choixParcours && choixSeance); $('rouler').textContent = memeSortie() ? 'Reprendre' : 'Rouler';
 }
 function ouvrirMenu() { if (w.phase === 'marche') $('demarrer').onclick(); garderSortie(); $('bilan').hidden = true; $('accueil').hidden = false; majResume(); }
@@ -3701,10 +3729,10 @@ let depart = false;
 $('rouler').onclick = async () => {
   if (depart || !choixParcours) return; depart = true;
   try {
-    if (choixParcours !== parcoursCharge) {
+    if (choixParcours !== parcoursCharge || estInverse(choixParcours) !== sensCharge) {
       $('chargement').textContent = 'Préparation du parcours…'; $('chargement').hidden = false; await attendre(30); await analyser(choixParcours);
       if (choixParcours.erreur) throw new Error(choixParcours.erreur);
-      await installer(choixParcours.points, choixParcours.source !== 'demo'); parcoursCharge = choixParcours; chargerSeance(choixSeance); nouvelleSortie();
+      const envers = estInverse(choixParcours); await installer(pointsDe(choixParcours), choixParcours.source !== 'demo'); parcoursCharge = choixParcours; sensCharge = envers; chargerSeance(choixSeance); nouvelleSortie();
     } else if (!memeSortie()) { chargerSeance(choixSeance); etat.parcouru = w.metres0 = 0; nouvelleSortie(); }
     else if (w.phase === 'pause') $('demarrer').onclick();
     $('accueil').hidden = true; redimensionner();
@@ -3768,7 +3796,7 @@ $('fichierSeance').onchange = async e => {
    Pause automatique quand tu ne pédales plus. Sauvegarde toutes les 20 s.
    --------------------------------------------------------------------- */
 let sortie = null;
-function nouvelleSortie() { garderSortie(); sortie = { id: 0, parcours: parcoursCharge?.titre || 'Parcours', seance: programme.nom, ftp: w.ftp, poids, points: [], tours: [], simu: 0 }; }
+function nouvelleSortie() { garderSortie(); sortie = { id: 0, parcours: titreCharge() || 'Parcours', seance: programme.nom, ftp: w.ftp, poids, points: [], tours: [], simu: 0 }; }
 function marquerTour() { if (sortie?.points.length) { const t = sortie.points.at(-1)[0]; if (sortie.tours.at(-1) !== t) sortie.tours.push(t); } }
 function enregistrer() {
   if (!sortie || !parcours || !$('accueil').hidden) return;
@@ -3917,7 +3945,7 @@ const appareil = (() => {
     if (!demande) return; demande = false; const c = document.createElement('canvas'); c.width = L; c.height = H; const x = c.getContext('2d'); x.drawImage(rendu.domElement, 0, 0, L, H); redimensionner();
     const g = x.createLinearGradient(0, H - 330, 0, H); g.addColorStop(0, 'rgba(8,22,30,0)'); g.addColorStop(1, 'rgba(8,22,30,.86)'); x.fillStyle = g; x.fillRect(0, H - 330, L, 330);
     const q = sortie?.points.length > 5 ? chiffrer(sortie.points) : null, h = q ? Math.floor(q.actif / 3600) : 0, F = (g, t) => `${g} ${t}px "Roboto Condensed", "Arial Narrow", Arial, sans-serif`;
-    x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = F(700, 58); x.fillText(parcoursCharge?.titre || 'Ma sortie', 70, H - 175, 1100); x.textAlign = 'right'; x.font = F(400, 30); x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), L - 70, H - 175);
+    x.fillStyle = '#fff'; x.textAlign = 'left'; x.font = F(700, 58); x.fillText(titreCharge() || 'Ma sortie', 70, H - 175, 1100); x.textAlign = 'right'; x.font = F(400, 30); x.fillStyle = 'rgba(255,255,255,.85)'; x.fillText(new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }), L - 70, H - 175);
     const n = [[virgule(etat.parcouru / 1000), 'km'], [virgule(etat.vitesse * 3.6), 'km/h']]; if (q) { n.push([h ? `${h}h${String(Math.floor(q.actif % 3600 / 60)).padStart(2, '0')}` : mmss(Math.floor(q.actif)), 'temps'], [Math.round(q.dPlus), 'm D+'], [Math.round(q.watts.moy), 'W moy.']); if (q.bpm) n.push([Math.round(q.bpm.moy), 'bpm moy.']); }
     n.forEach(([v, u], i) => { const a = 70 + i * 290; x.textAlign = 'left'; x.fillStyle = '#ffd23f'; x.font = F(700, 78); x.fillText(v, a, H - 80); x.fillStyle = '#fff'; x.font = F(400, 30); x.fillText(u, a, H - 42); });
     x.textAlign = 'right'; x.font = F(400, 17); x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText($('credits').hidden ? '' : $('credits').textContent, L - 24, H - 12, L * .55);
