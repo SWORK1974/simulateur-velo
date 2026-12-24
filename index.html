@@ -112,7 +112,7 @@
   #credits { position: fixed; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 9px; line-height: 1; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; }
   #simulation { right: 10px; bottom: 14px; width: 290px; height: 66px; display: flex; align-items: center; gap: 8px; } .capteur #simulation { display: none; }
   #simulation label { font-size: 12px; line-height: 1.2; flex: none; width: 74px; } #infoSimu { display: none; }
-  #simulation output { font-size: 20px; flex: none; min-width: 58px; white-space: nowrap; text-align: right; }
+  #simulation output { font-size: 20px; flex: none; min-width: 68px; white-space: nowrap; text-align: right; }
   #curseur { flex: 1; min-width: 0; height: 44px; appearance: none; -webkit-appearance: none; background: transparent; touch-action: none; }
   #curseur::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: #46636e; }
   #curseur::-webkit-slider-thumb { -webkit-appearance: none; width: 40px; height: 40px; margin-top: -15px; border-radius: 50%; background: var(--accent); border: 4px solid #0f2430; }
@@ -247,8 +247,8 @@
   <div class="barre"><button id="albAvant" aria-label="Photo précédente">◀</button><span id="albNum"></span><button id="albApres" aria-label="Photo suivante">▶</button><button id="albPartager">Partager</button><button id="albGarder">Enregistrer</button><button id="albSuppr">Supprimer</button><button id="albFermer">Fermer</button></div></section>
 
 <section class="panneau" id="simulation">
-  <label for="curseur">Simulation Watts<br><span id="infoSimu" style="color:var(--doux)">0 à 400 W</span></label>
-  <input type="range" id="curseur" min="0" max="400" step="5" value="0">
+  <label for="curseur">Simulation Watts<br><span id="infoSimu" style="color:var(--doux)">0 à 1200 W</span></label>
+  <input type="range" id="curseur" min="0" max="1200" step="10" value="0">
   <output class="num" id="vSimu">0 W</output>
 </section>
 
@@ -2557,7 +2557,7 @@ const trafic = (() => {
     const o = vehicule(type), lent = o.lourd > .5 ? .8 : 1; actifs.push({ o, sens, s: s + (sens < 0 ? 340 : -170), vit: 14, base: alea(13, 20) * lent, lat: sens < 0 ? -1.42 : 1.35, angle: 0, age: 0 });
   }
   function avancer(dt, s) {
-    const p = parcours; if (!CIRCULATION || photos.force > .5) { if (actifs.length) vider(); return; }
+    const p = parcours; if (!CIRCULATION || photos.force > .5 || elan > 1.2) { if (actifs.length) vider(); return; }
     if (dernier !== null && Math.abs(s - dernier) > 60) vider(); dernier = s;
     if ((attente -= dt) < 0 && actifs.length < 6) { attente = alea(24, 75) / CIRCULATION * (1 + .7 * heures.nuit); lancer(p, s); }
     const rel = v => ((v.s - s) % p.L + p.L * 1.5) % p.L - p.L / 2;
@@ -3059,7 +3059,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v30';
+const VERSION = 'v31';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -3976,11 +3976,14 @@ function redimensionner() { rendu.setPixelRatio(finesse); rendu.setSize(innerWid
   dessinerFonds(); }
 addEventListener('resize', redimensionner);
 
-function calculerVitesse(watts, pente, dt) {   // physique du vélo : pente, roulement, air
-  const m = (poids || POIDS_CYCLISTE) + POIDS_VELO, a = Math.atan(borne(pente, -.16, .16)); let v = etat.vitesse;
+// Avance rapide : avec le curseur de simulation, au-delà de 400 W la vitesse est multipliée (800 W = 2 fois, 1200 W = 3 fois). Jamais avec tes capteurs
+let elan = 1;
+function calculerVitesse(watts, pente, dt, simu = false) {   // physique du vélo : pente, roulement, air
+  const avantE = elan; elan += ((simu ? borne(watts / 400, 1, 3) : 1) - elan) * Math.min(1, dt * 2.5); if (elan < 1.005) elan = 1; watts /= simu ? Math.max(1, watts / 400) : 1;
+  const m = (poids || POIDS_CYCLISTE) + POIDS_VELO, a = Math.atan(borne(pente, -.16, .16)); let v = etat.vitesse / avantE;
   if (watts < 5 && v < .3) return 0;
   const force = watts * .97 / Math.max(v, 1.5) - m * 9.81 * (Math.sin(a) + .0045 * Math.cos(a)) - .5 * 1.16 * .33 * (v + meteo.face) * Math.abs(v + meteo.face);
-  return borne(v + force / m * dt, 0, 20);
+  return borne(v + force / m * dt, 0, 20) * elan;
 }
 const pA = V(0, 0, 0), pB = V(0, 0, 0), pC = V(0, 0, 0), pD = V(0, 0, 0), cote = V(0, 0, 0);
 let hautCam = 2.5, voieCam = 0, avant = performance.now(), anglePedale = 0, penche = 0, tHud = 0, tCoeur = -1e9, images = 0, tImages = performance.now(), aAlleger = false;
@@ -3989,7 +3992,7 @@ function image(t) {
   const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours || !$('accueil').hidden) return;
   if (aAlleger) { aAlleger = false; rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); }
   const effort = lireEffort(), pente = parcours.pente[Math.floor((etat.metres % parcours.L) / parcours.pas) % parcours.N];
-  etat.vitesse = calculerVitesse(effort.watts, pente, dt); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt; compteurs(effort.watts, pente, dt);
+  etat.vitesse = calculerVitesse(effort.watts, pente, dt, effort.nom === 'Simulation'); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt; compteurs(effort.watts, pente, dt);
   if (!departFait && photos.active) {   // au lancement, on démarre là où commencent les photos
     const d = photos.prochaine(etat.metres - 6.2, 2000);
     if (etat.parcouru > 5 || d === null || (d !== undefined && d < 25)) departFait = true;
@@ -4046,7 +4049,7 @@ photos.avancer(etat.metres - 6.2, dt);
     $('vWatts').textContent = Math.round(effort.watts); $('vWkg').textContent = poids ? virgule(effort.watts / poids) : '--'; $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); majEcran(effort, pente); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     if (t - tCoeur > 1000) { tCoeur = t; dessinerCoeur($('coeur'), sortie?.points || []); }
-    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 400 W' : 'Capteur actif'; document.body.classList.toggle('capteur', !simu);
+    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 1200 W' : 'Capteur actif'; document.body.classList.toggle('capteur', !simu);
   }
   // Si la tablette peine, on baisse un peu la finesse de l'image
   images++;
