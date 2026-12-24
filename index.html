@@ -3066,7 +3066,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v33';
+const VERSION = 'v34';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
@@ -3629,13 +3629,18 @@ const carrefours = (() => {
     for (const [n, w] of [...pres]) poser(n, w);
     for (const n of G.values()) if (n.V.length > 1) for (const v of n.V) if (v.d < 7) J.push({ n, v }); J.sort((a, b) => a.v.s - b.v.s);
   }
+  // Un vrai choix : la branche s'éloigne de plus de 45 m de ma route (devant ou derrière moi). Sinon c'est la même route :
+  // l'autre côté d'un rond-point, l'autre voie d'un terre-plein, les deux bras d'une patte d'oie...
+  function ruban(q, s, a, b) { const M = []; for (let e = a; e <= b; e += 5) M.push(lieu(q, s + e)); return M; }
+  function seloigne(q, u, M) { for (let e = 10; e <= 300; e += 10) { const w = lieu(q, u + e); let d = 1e9; for (const m of M) d = Math.min(d, Math.hypot(m[0] - w[0], m[1] - w[1])); if (d > 45) return true; } return false; }
   // Les branches du GPX à ce carrefour, de gauche à droite, vues depuis le sens où tu roules
   function choix(j, ici = parcours) {
     const s = ici === aller ? j.v.s : ici.L - j.v.s, arrive = cap(ici, s, -22, -5), vient = lieu(ici, s - 40), va = lieu(ici, s + 40), loin = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const suite = []; for (let e = 6; e < 80; e += 3) suite.push(lieu(ici, s + e));   // ma route juste après : une branche qui la suit encore sera proposée au croisement d'après
+    const couloir = ruban(ici, s, -420, 420);
     const T = [{ q: ici, s, E: va, mien: true, a: angle(arrive, cap(ici, s, 5, 22)) }];
     for (const v of [...j.n.V].sort((x, y) => x.d - y.d)) { if (Math.abs(v.y - j.v.y) > 3) continue;
-      for (const q of ici === aller ? [aller, retour] : [retour, aller]) { const u = q === aller ? v.s : q.L - v.s, E = lieu(q, u + 40); if (loin(E, vient) < 14 || T.some(t => loin(t.E, E) < 14)) continue; const w = lieu(q, u + 15); if (suite.some(m => loin(m, w) < 4)) continue; T.push({ q, s: u, E, a: angle(arrive, cap(q, u, 5, 22)) }); } }
+      for (const q of ici === aller ? [aller, retour] : [retour, aller]) { const u = q === aller ? v.s : q.L - v.s, E = lieu(q, u + 40); if (loin(E, vient) < 14 || T.some(t => loin(t.E, E) < 14)) continue; const w = lieu(q, u + 15); if (suite.some(m => loin(m, w) < 4) || !seloigne(q, u, couloir) || T.some(t => !t.mien && !seloigne(q, u, t.M))) continue; const M = ruban(q, u, 0, 420); T.push({ q, s: u, E, M, a: angle(arrive, cap(q, u, 5, 22)) }); } }
     if (T.length < 2) return null; for (const t of T) {
       t.j = j;
       const d = cap(t.q, t.s, 5, 22); let m = .8; t.rue = ''; for (const { o, L } of j.n.R) { const e = L.find(q => loin(q, L[0]) > 15) || L.at(-1), u = unit(e[0] - L[0][0], e[1] - L[0][1]), c = u[0] * d[0] + u[1] * d[1]; if (c > m) { m = c; t.rue = [o.numero, o.nom].filter(Boolean).join(' · '); } }
@@ -3644,7 +3649,7 @@ const carrefours = (() => {
   }
   function groupe(j, ici = parcours) {   // des croisements très rapprochés (patte d'oie, triangle) = un seul choix
     const e = q => mod((ici === aller ? q.v.s : ici.L - q.v.s), ici.L), s0 = e(j), P = J.map(q => [mod(e(q) - s0, ici.L), q]).filter(q => q[0] < 60).sort((a, b) => a[0] - b[0]), T = [];
-    for (const [, q] of P) for (const t of choix(q, ici) || []) { if (t.mien ? T.some(o => o.mien) : Math.abs(t.a) > 2.5) continue; const k = T.findIndex(o => !o.mien && !t.mien && o.q === t.q && mod(o.s - t.s + 45, t.q.L) < 90); if (k < 0) T.push(t); else if (Math.abs(t.a) < Math.abs(T[k].a)) T[k] = t; }
+    for (const [, q] of P) for (const t of choix(q, ici) || []) { if (t.mien ? T.some(o => o.mien) : Math.abs(t.a) > 2.5) continue; const k = T.findIndex(o => !o.mien && !t.mien && o.q === t.q && mod(o.s - t.s + 45, t.q.L) < 90); if (k < 0) { if (t.mien || !T.some(o => !o.mien && !seloigne(t.q, t.s, o.M))) T.push(t); } else if (Math.abs(t.a) < Math.abs(T[k].a)) T[k] = t; }
     if (T.length < 2 || !T.some(t => t.mien)) return null; T.sort((x, y) => x.a - y.a); const genre = a => Math.abs(a) < .5 ? 0 : a < 0 ? -1 : 1, NOM = { '-1': 'Gauche', 0: 'Tout droit', 1: 'Droite' };
     for (const t of T) { const memes = T.filter(v => genre(v.a) === genre(t.a)), fin = [...memes].sort((x, y) => Math.abs(x.a) - Math.abs(y.a))[0], g = genre(t.a); t.titre = memes.length < 2 ? NOM[g] : g ? (t === fin ? 'Un peu à ' + NOM[g].toLowerCase() : NOM[g]) : t === fin ? 'Tout droit' : 'Un peu à ' + (t.a < fin.a ? 'gauche' : 'droite'); }
     j.fin = P.at(-1)[1]; return T;
