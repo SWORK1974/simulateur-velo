@@ -3075,7 +3075,7 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v36';
+const VERSION = 'v37';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
 const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio'), cadenceur = nouvelAppareil('bleCadence'), vitesseur = nouvelAppareil('bleVitesse'), droite = nouvelAppareil('bleDroite');
@@ -3084,21 +3084,23 @@ const frais = (a, ms = 3500) => a.pret && performance.now() - a.recu < ms;
 function afficher(a, code, texte) { for (const b of [a.bouton, document.querySelector(`[data-ble="${a.bouton.id}"]`)]) { b.dataset.etat = code; b.querySelector('small').textContent = texte; } }
 
 // --- Wahoo Kickr (FTMS) : une commande à la fois, on attend toujours la réponse
-const ftms = { point: null, attente: null, file: Promise.resolve(), min: 0, max: 1500, voulu: null, envoye: null, occupe: false };
+const WAHOO = 'a026e005-0a7d-4ab3-97fa-f1500f9feb8b', WAHOO_SERVICE = 'a026ee01-0a7d-4ab3-97fa-f1500f9feb8b';   // KICKR d'avant FTMS
+const ftms = { wahoo: false, simu: false, point: null, attente: null, file: Promise.resolve(), min: 0, max: 1500, voulu: null, envoye: null, occupe: false };
 function commandeFtms(octets) {
   const envoi = async () => {
     const op = octets[0], point = ftms.point; if (!point) throw new Error('Kickr déconnecté');
     const reponse = new Promise(oui => { ftms.attente = { op, oui }; });
     try {
       await avecDelai(point.writeValueWithResponse(new Uint8Array(octets)), 5000, 'Le Kickr ne répond pas');
-      const code = await avecDelai(reponse, 5000, 'Le Kickr ne répond pas');
+      const code = await (ftms.wahoo ? Promise.race([reponse, attendre(1500).then(() => 1)]) : avecDelai(reponse, 5000, 'Le Kickr ne répond pas'));   // ancien KICKR : l'écriture acceptée suffit
       if (code !== 1) throw Object.assign(new Error(`Le Kickr a refusé la commande (code ${code})`), { code });
     } finally { ftms.attente = null; }
   };
   const resultat = ftms.file.then(envoi); ftms.file = resultat.catch(() => {}); return resultat;
 }
-const demanderControle = () => commandeFtms([0x00]);
-const envoyerPuissance = w => { const o = new Uint8Array(3), v = new DataView(o.buffer); v.setUint8(0, 0x05); v.setInt16(1, w, true); return commandeFtms([...o]); };   // petit-boutiste
+const demanderControle = () => commandeFtms(ftms.wahoo ? [0x20, 0xEE, 0xFC] : [0x00]);
+const mots = (op, ...L) => [op, ...L.flatMap(q => [q & 255, q >> 8 & 255])];   // nombres sur 2 octets, petit-boutiste
+const envoyerPuissance = w => { if (ftms.wahoo) { ftms.simu = false; return commandeFtms(mots(0x42, Math.max(0, w))); } const o = new Uint8Array(3), v = new DataView(o.buffer); v.setUint8(0, 0x05); v.setInt16(1, w, true); return commandeFtms([...o]); };   // petit-boutiste
 async function regulerKickr() {   // n'envoie que la dernière cible voulue, même si tu tapotes vite
   if (ftms.occupe || !kickr.pret) return;
   ftms.occupe = true; let echecs = 0;
@@ -3108,7 +3110,7 @@ async function regulerKickr() {   // n'envoie que la dernière cible voulue, mê
     catch (e) {
       if (!kickr.pret) break;
       if (++echecs >= 3) { afficher(kickr, 'erreur', 'Cible non reçue'); message(e.message + '. Change l’intensité pour réessayer, ou reconnecte le Kickr.'); break; }
-      await attendre(400); if (e.code === 5) await demanderControle().catch(() => {});   // contrôle perdu : on le redemande
+      await attendre(400); if (e.code === 5 || ftms.wahoo) await demanderControle().catch(() => {});   // contrôle perdu : on le redemande
     }
   }
   ftms.occupe = false;
@@ -3124,10 +3126,28 @@ function simulerPente(pente) {
   if (t - tPente < 1500 || (penteEnvoyee !== null && Math.abs(g - penteEnvoyee) < .3)) return;
   tPente = t; penteEnvoyee = g; ftms.envoye = null;
   const o = new Uint8Array(7), v = new DataView(o.buffer); v.setUint8(0, 0x11); v.setInt16(1, 0, true); v.setInt16(3, Math.round(g * 100), true); v.setUint8(5, 40); v.setUint8(6, 51);   // vent, pente, roulement, air
-  commandeFtms([...o]).then(() => { if (kickr.pret && penteEnvoyee !== null) afficher(kickr, 'ok', `Pente ${virgule(g)} %`); }, () => { penteEnvoyee = null; });
+  (ftms.wahoo ? penteWahoo(g) : commandeFtms([...o])).then(() => { if (kickr.pret && penteEnvoyee !== null) afficher(kickr, 'ok', `Pente ${virgule(g)} %`); }, () => { penteEnvoyee = null; });
+}
+async function penteWahoo(g) {   // d'abord le mode simulation (masse, roulement, air), puis la pente : -100 % à +100 % sur 0 à 65535
+  try {
+    if (!ftms.simu) { await commandeFtms(mots(0x43, Math.round(((poids || POIDS_CYCLISTE) + 8) * 100), 40, 510)); ftms.simu = true; await attendre(150); if (!ftms.simu) return; }
+    await commandeFtms(mots(0x46, borne(Math.round((g / 100 + 1) * 32768), 0, 65535)));
+  } catch (e) { ftms.simu = false; await attendre(300); await demanderControle().catch(() => {}); throw e; }
+}
+async function preparerWahoo(serveur) {
+  let point = null, puissance = null;
+  for (const id of [0x1818, WAHOO_SERVICE]) { let q; try { q = await serveur.getPrimaryService(id); } catch { continue; } try { point ||= await q.getCharacteristic(WAHOO); } catch { /* ailleurs */ } if (id === 0x1818) try { puissance = await q.getCharacteristic(0x2A63); } catch { /* absente */ } }
+  if (!point) throw new Error('ce home-trainer ne se laisse pas piloter (ni FTMS, ni Wahoo)');
+  try { await point.startNotifications(); } catch { /* certains ne répondent pas */ }
+  point.oncharacteristicvaluechanged = e => { const v = e.target.value; if (v.byteLength >= 3 && v.getUint8(0) === 1 && ftms.attente?.op === v.getUint8(1)) { const c = v.getUint8(2); ftms.attente.oui(c === 2 ? 1 : c); } };   // 1 ou 2 : accepté
+  Object.assign(ftms, { wahoo: true, simu: false, point, envoye: null, file: Promise.resolve(), attente: null, min: 0, max: 1500 });
+  if (puissance) { Object.assign(kickr, { tourPrec: null, cadence: null, part: null, tFort: 0 }); puissance.oncharacteristicvaluechanged = e => lirePedale(kickr, e.target.value); await puissance.startNotifications(); }
+  await demanderControle().catch(e => { if (!e.code) throw e; });
 }
 async function preparerKickr(serveur) {
-  const service = await serveur.getPrimaryService(0x1826), point = await service.getCharacteristic(0x2AD9);
+  let service = null; try { service = await serveur.getPrimaryService(0x1826); } catch (e) { if (!serveur.connected && serveur.connected !== undefined) throw e; }
+  if (!service) return preparerWahoo(serveur);
+  ftms.wahoo = false; const point = await service.getCharacteristic(0x2AD9);
   await point.startNotifications();
   point.oncharacteristicvaluechanged = e => { const v = e.target.value; if (v.byteLength >= 3 && v.getUint8(0) === 0x80 && ftms.attente?.op === v.getUint8(1)) ftms.attente.oui(v.getUint8(2)); };
   Object.assign(ftms, { point, envoye: null, file: Promise.resolve(), attente: null });
@@ -3201,7 +3221,7 @@ const cadenceSeule = () => { const a = [cadenceur, vitesseur].find(q => frais(q)
 const vitesseSeule = () => { const a = [vitesseur, cadenceur].find(q => frais(q) && q.vit != null); return a ? a.vit : null; };
 
 const fiches = [
-  [kickr, preparerKickr, { filters: [{ services: [0x1826] }, { namePrefix: 'KICKR' }], optionalServices: [0x1826] }],
+  [kickr, preparerKickr, { filters: [{ services: [0x1826] }, { services: [WAHOO_SERVICE] }, { namePrefix: 'KICKR' }, { namePrefix: 'Wahoo' }, { namePrefix: 'WAHOO' }], optionalServices: [0x1826, 0x1818, WAHOO_SERVICE] }],
   [pedales, q => preparerPedale(pedales, q), { filters: [{ namePrefix: 'ASSIOMA' }, { services: [0x1818] }], optionalServices: [0x1818] }],
   [cardio, preparerCardio, { filters: [{ services: [0x180D] }], optionalServices: [0x180D] }],
   [droite, q => preparerPedale(droite, q), { filters: [{ namePrefix: 'ASSIOMA' }, { services: [0x1818] }], optionalServices: [0x1818] }],
@@ -3239,9 +3259,9 @@ async function entendre(d) {   // attend que le capteur se signale, quand Chrome
   try { await new Promise(oui => { d.addEventListener('advertisementreceived', oui, { once: true }); setTimeout(oui, 12000); d.watchAdvertisements({ signal: fin.signal }).catch(oui); }); } finally { fin.abort(); }
 }
 async function brancher(a, preparer) {
-  const serveur = await avecDelai(a.appareil.gatt.connect(), 15000, 'Connexion trop longue');
+  const d = a.appareil, serveur = await avecDelai(d.gatt.connect(), 15000, 'Connexion trop longue'); if (a.appareil !== d) throw new Error('Recherche annulée');
   await avecDelai(preparer(serveur), 20000, 'Appareil trop lent à répondre');
-  if (!a.appareil.gatt.connected) throw new Error('Connexion perdue');
+  if (a.appareil !== d || !d.gatt.connected) throw new Error('Connexion perdue');
   a.pret = true; afficher(a, 'ok', a.appareil.name || 'Connecté'); connus[a.bouton.id] = { id: a.appareil.id, nom: a.appareil.name || '' }; garderConnus(); montrerPlus();
   if (a === kickr || a === pedales || a === droite || a === vitesseur) { etat.simu = 0; $('curseur').value = 0; }
   if (a === kickr) regulerKickr();
@@ -3264,16 +3284,16 @@ for (const [a, preparer, options] of fiches) {
       confirmation = 0; a.volontaire = true; a.pret = false; a.appareil.gatt.disconnect(); if (a === kickr) ftms.point = null; repos(a); return;
     }
     if (!navigator.bluetooth) { message(window.isSecureContext ? 'Le Bluetooth web n’est pas disponible ici. Ouvre cette page dans Google Chrome sur Android.' : 'Le Bluetooth exige une adresse en https://. Mets la page en ligne (GitHub Pages par exemple) puis ouvre-la dans Chrome.', 8000); return; }
-    a.essai++;   // annule une éventuelle reconnexion automatique
+    a.essai++; if (a.appareil) { a.volontaire = true; try { a.appareil.gatt.disconnect(); } catch { /* pas relié */ } }   // annule la recherche automatique et libère le capteur
     try {
       const nom = !a.tous && connus[a.bouton.id]?.nom;   // capteur connu : la fenêtre ne montre que lui
-      const choisi = await navigator.bluetooth.requestDevice(nom ? { filters: [{ name: nom }], optionalServices: options.optionalServices } : options); a.tous = false;
+      const choisi = await navigator.bluetooth.requestDevice(nom ? { filters: [{ name: nom }], optionalServices: options.optionalServices } : a === kickr && a.tous ? { acceptAllDevices: true, optionalServices: options.optionalServices } : options); a.tous = false;
       const paire = a === pedales ? droite : a === droite ? pedales : null; if (paire?.pret && paire.appareil.id === choisi.id) { a.essai = 0; repos(a); message('Cette pédale est déjà reliée. Choisis l’autre : son nom se termine par L (gauche) ou R (droite).', 6000); return; }
       a.essai = 0; a.appareil = choisi; a.volontaire = false; afficher(a, 'attente', 'Connexion…');
       suivreCoupure(a, preparer);
       await brancher(a, preparer);
     } catch (e) {
-      if (e.name === 'NotFoundError' && !/bluetooth/i.test(e.message)) { a.essai = 0; if (!a.tous && connus[a.bouton.id]?.nom) { a.tous = true; afficher(a, '', 'Voir tous les capteurs'); message('Capteur pas trouvé ? Touche encore : je te montrerai tous les capteurs autour de toi.', 5000); } else { a.tous = false; repos(a); montrerPlus(); } return; }   // fenêtre fermée
+      if (e.name === 'NotFoundError' && !/bluetooth/i.test(e.message)) { a.essai = 0; if (!a.tous && (a === kickr || connus[a.bouton.id]?.nom)) { a.tous = true; afficher(a, '', a === kickr ? 'Voir tous les appareils' : 'Voir tous les capteurs'); message('Capteur pas trouvé ? Il ne doit pas être associé dans les réglages Bluetooth de la tablette, ni ouvert dans une autre appli. Touche encore : je te montrerai tous les capteurs autour de toi.', 9000); } else { a.tous = false; repos(a); montrerPlus(); if (a === kickr) message('Kickr pas trouvé ? Dans les réglages Bluetooth de la tablette, touche « Dissocier » pour le Kickr. Ferme aussi l’appli Wahoo, puis réessaie.', 9000); } return; }   // fenêtre fermée
       try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ }
       afficher(a, 'erreur', 'Échec, réessaie'); message('Connexion impossible : ' + e.message, 7000);
     }
