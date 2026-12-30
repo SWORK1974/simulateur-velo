@@ -174,6 +174,7 @@
 #sens button { flex: 1; min-height: 44px; } #sens button[aria-pressed="true"] { background: #ffd23f; color: #10222b; border-color: #ffd23f; font-weight: 700; }
   .ajouter { margin-top: 8px; border-style: dashed; background: transparent; flex: none; }
   #capteurs { gap: 8px; } #capteurs .ble { min-height: 60px; flex: none; } #capteurs .ble span { font-size: 16px; }
+  .ble[hidden] { display: none !important; } #ajouterCapteur { min-height: 44px; flex: none; font-size: 14px; background: #21404e; color: var(--texte); } #choixCapteur { display: flex; flex-wrap: wrap; gap: 6px; flex: none; } #choixCapteur[hidden] { display: none; } #choixCapteur button { flex: 1 1 40%; min-height: 44px; padding: 0 4px; font-size: 14px; }
   #capteurs .rang { margin-top: 6px; } #ftp2 { white-space: nowrap; }
   #accueil footer { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; border-top: 1px solid var(--trait); padding-top: 10px; }
   #resume { color: var(--doux); } #resume b { color: var(--texte); }
@@ -223,7 +224,10 @@
 <section class="panneau" id="appareils" aria-label="Options" hidden>
   <button class="ble" id="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
   <button class="ble" id="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
+  <button class="ble" id="bleDroite" hidden><span>Assioma, 2e pédale<small>Connecter</small></span></button>
   <button class="ble" id="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
+  <button class="ble" id="bleCadence" hidden><span>Capteur de cadence<small>Connecter</small></span></button>
+  <button class="ble" id="bleVitesse" hidden><span>Capteur de vitesse<small>Connecter</small></span></button>
   <button id="menu">Menu</button>
   <button id="pleinEcran" hidden>Plein écran</button>
   <button id="bSaison" aria-label="Changer de saison"></button>
@@ -284,7 +288,12 @@
       <h2>Capteurs</h2>
       <button class="ble" data-ble="bleKickr"><span>Wahoo Kickr<small>Connecter</small></span></button>
       <button class="ble" data-ble="blePedales"><span>Pédales Assioma<small>Connecter</small></span></button>
+      <button class="ble" data-ble="bleDroite" hidden><span>Assioma, 2e pédale<small>Connecter</small></span></button>
       <button class="ble" data-ble="bleCardio"><span>Cardio Garmin<small>Connecter</small></span></button>
+      <button class="ble" data-ble="bleCadence" hidden><span>Capteur de cadence<small>Connecter</small></span></button>
+      <button class="ble" data-ble="bleVitesse" hidden><span>Capteur de vitesse<small>Connecter</small></span></button>
+      <button id="ajouterCapteur" aria-expanded="false">Ajouter un capteur</button>
+      <div id="choixCapteur" hidden><button data-plus="bleCadence">Cadence</button><button data-plus="bleVitesse">Vitesse</button><button data-plus="bleDroite">2e pédale</button></div>
       <div class="rang"><button id="ftpMoins2" aria-label="Baisser la FTP de 5 watts">- 5W</button><div><span>Ma FTP</span><b class="num" id="ftp2"></b><span id="ftpWkg"></span></div><button id="ftpPlus2" aria-label="Augmenter la FTP de 5 watts">+ 5W</button></div>
       <div class="rang"><button id="poidsMoins" aria-label="Baisser le poids de 1 kilo">- 1kg</button><div><span>Mon poids</span><b class="num" style="white-space:nowrap"><input id="poids" type="text" inputmode="decimal" placeholder="?" aria-label="Mon poids en kilos" autocomplete="off" maxlength="5"> kg</b></div><button id="poidsPlus" aria-label="Augmenter le poids de 1 kilo">+ 1kg</button></div>
       <label class="choix">Maillot<select id="sMaillot"></select></label>
@@ -3066,10 +3075,11 @@ function poserArche(m) {
 /* =====================================================================
    8. BLUETOOTH : trois appareils indépendants
    ===================================================================== */
-const VERSION = 'v35';
+const VERSION = 'v36';
 const etat = { metres: 0, parcouru: 0, erreurPhotos: false, vitesse: 0, simu: 0 };
 const nouvelAppareil = bouton => ({ bouton: $(bouton), appareil: null, pret: false, volontaire: false, essai: 0, watts: 0, cadence: null, bpm: null, recu: 0, recuCad: 0 });
-const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio');
+const kickr = nouvelAppareil('bleKickr'), pedales = nouvelAppareil('blePedales'), cardio = nouvelAppareil('bleCardio'), cadenceur = nouvelAppareil('bleCadence'), vitesseur = nouvelAppareil('bleVitesse'), droite = nouvelAppareil('bleDroite');
+const APPAREILS = [kickr, pedales, droite, cardio, cadenceur, vitesseur];
 const frais = (a, ms = 3500) => a.pret && performance.now() - a.recu < ms;
 function afficher(a, code, texte) { for (const b of [a.bouton, document.querySelector(`[data-ble="${a.bouton.id}"]`)]) { b.dataset.etat = code; b.querySelector('small').textContent = texte; } }
 
@@ -3136,23 +3146,32 @@ function lireKickr(v) {
 }
 
 // --- Assioma (Cycling Power)
-let tourPrec = null;
-async function preparerPedales(serveur) {
-  tourPrec = null; pedales.cadence = null;
+// Selon le réglage choisi dans l'appli Favero, la pédale gauche envoie tout (avec l'équilibre gauche/droite), ou chaque pédale n'envoie que sa part
+async function preparerPedale(a, serveur) {
+  Object.assign(a, { tourPrec: null, cadence: null, part: null, tFort: 0 });
   const c = await (await serveur.getPrimaryService(0x1818)).getCharacteristic(0x2A63);
-  c.oncharacteristicvaluechanged = e => lirePedales(e.target.value); await c.startNotifications();
+  c.oncharacteristicvaluechanged = e => lirePedale(a, e.target.value); await c.startNotifications();
 }
-function lirePedales(v) {
+function lirePedale(a, v) {
   const f = v.getUint16(0, true), maintenant = performance.now(); let i = 4;
-  pedales.watts = Math.max(0, v.getInt16(2, true)); pedales.recu = maintenant;
-  if (f & 1) i += 1; if (f & 4) i += 2; if (f & 16) i += 6;
+  a.watts = Math.max(0, v.getInt16(2, true)); a.recu = maintenant;
+  if (f & 1) { const g = v.getUint8(i) / 2; i += 1; if (a.watts > 15 && g <= 100) a.part = a.part === null ? g : a.part + (g - a.part) * .15; } if (f & 4) i += 2; if (f & 16) i += 6;
+  if (a.watts > 30) a.tFort ||= maintenant;
   if (f & 32) {   // tours de manivelle + heure du dernier tour (1/1024 s)
-    const tours = v.getUint16(i, true), t = v.getUint16(i + 2, true);
-    if (tourPrec) { const dn = (tours - tourPrec.tours) & 0xFFFF, dt = (t - tourPrec.t) & 0xFFFF; if (dn && dt) { const c = dn * 61440 / dt; if (c < 220) { pedales.cadence = c; pedales.recuCad = maintenant; } } }
-    tourPrec = { tours, t };
-    if (maintenant - pedales.recuCad > 2500) pedales.cadence = 0;
+    const tours = v.getUint16(i, true), t = v.getUint16(i + 2, true), q = a.tourPrec;
+    if (q) { const dn = (tours - q.tours) & 0xFFFF, dt = (t - q.t) & 0xFFFF; if (dn && dt) { const c = dn * 61440 / dt; if (c < 220) { a.cadence = c; a.recuCad = maintenant; } } }
+    a.tourPrec = { tours, t };
+    if (maintenant - a.recuCad > 2500) a.cadence = 0;
   }
 }
+const complete = a => a.part !== null && a.part > 5 && a.part < 95;   // cette pédale envoie déjà les deux jambes
+function lirePaire() {   // les deux pédales réunies : on additionne, sauf si l'une envoie déjà le total
+  const L = [pedales, droite].filter(a => frais(a)), seul = L.find(complete); if (!L.length) return { watts: 0, cadence: null, texte: '' };
+  const cadence = L.find(a => a.cadence)?.cadence ?? L[0].cadence; if (seul) return { watts: seul.watts, cadence, texte: `G ${Math.round(seul.part)} % / D ${100 - Math.round(seul.part)} %` };
+  if (L.length > 1) return { watts: L[0].watts + L[1].watts, cadence, texte: 'Les 2 pédales' };
+  return { watts: L[0].watts, cadence, texte: L[0].tFort && performance.now() - L[0].tFort > 6000 ? 'Une seule pédale lue' : '' };
+}
+setInterval(() => { const t = lirePaire().texte; for (const a of [pedales, droite]) if (a.pret && t) afficher(a, 'ok', (a.appareil?.name || 'Pédale') + ' · ' + t); }, 1500);
 
 // --- Cardio (Heart Rate)
 async function preparerCardio(serveur) {
@@ -3161,17 +3180,70 @@ async function preparerCardio(serveur) {
   await c.startNotifications();
 }
 
+// --- Capteurs de cadence et de vitesse (Cycling Speed and Cadence) : un capteur peut donner l'un, l'autre ou les deux
+const TOUR_ROUE = 2.105;   // mètres par tour de roue (700 x 25)
+async function preparerCsc(a, serveur) {
+  Object.assign(a, { roue: null, manivelle: null, cadence: null, vit: null });
+  const c = await (await serveur.getPrimaryService(0x1816)).getCharacteristic(0x2A5B);
+  c.oncharacteristicvaluechanged = e => lireCsc(a, e.target.value); await c.startNotifications();
+}
+function lireCsc(a, v) {
+  const f = v.getUint8(0), t = a.recu = performance.now(); let i = 1;
+  const tours = (cle, n, h, bits) => {   // tours par seconde ; 0 après 2,5 s sans nouveau tour
+    const q = a[cle]; if (!q) { a[cle] = { n, h, t, v: 0 }; return 0; }
+    const dn = bits === 32 ? (n - q.n) >>> 0 : (n - q.n) & 0xFFFF, dt = (h - q.h) & 0xFFFF; if (dn && dt) { const x = dn * 1024 / dt; if (x < 20) q.v = x; q.t = t; } else if (t - q.t > 2500) q.v = 0;
+    q.n = n; q.h = h; return q.v;
+  };
+  if (f & 1) { a.vit = tours('roue', v.getUint32(i, true), v.getUint16(i + 4, true), 32) * TOUR_ROUE; i += 6; }
+  if (f & 2) { const c = tours('manivelle', v.getUint16(i, true), v.getUint16(i + 2, true), 16) * 60; if (c < 220) a.cadence = c; }
+}
+const cadenceSeule = () => { const a = [cadenceur, vitesseur].find(q => frais(q) && q.cadence != null); return a ? a.cadence : null; };
+const vitesseSeule = () => { const a = [vitesseur, cadenceur].find(q => frais(q) && q.vit != null); return a ? a.vit : null; };
+
 const fiches = [
   [kickr, preparerKickr, { filters: [{ services: [0x1826] }, { namePrefix: 'KICKR' }], optionalServices: [0x1826] }],
-  [pedales, preparerPedales, { filters: [{ namePrefix: 'ASSIOMA' }, { services: [0x1818] }], optionalServices: [0x1818] }],
-  [cardio, preparerCardio, { filters: [{ services: [0x180D] }] }],
+  [pedales, q => preparerPedale(pedales, q), { filters: [{ namePrefix: 'ASSIOMA' }, { services: [0x1818] }], optionalServices: [0x1818] }],
+  [cardio, preparerCardio, { filters: [{ services: [0x180D] }], optionalServices: [0x180D] }],
+  [droite, q => preparerPedale(droite, q), { filters: [{ namePrefix: 'ASSIOMA' }, { services: [0x1818] }], optionalServices: [0x1818] }],
+  [cadenceur, q => preparerCsc(cadenceur, q), { filters: [{ services: [0x1816] }], optionalServices: [0x1816] }],
+  [vitesseur, q => preparerCsc(vitesseur, q), { filters: [{ services: [0x1816] }], optionalServices: [0x1816] }],
 ];
+// Capteurs déjà utilisés : leur nom reste en mémoire sur la tablette
+let connus = {}; try { connus = JSON.parse(memoire.lire('capteurs', '{}')) || {}; } catch { /* rien de gardé */ }
+const garderConnus = () => memoire.ecrire('capteurs', JSON.stringify(connus));
+const repos = a => { const c = connus[a.bouton.id]; afficher(a, '', c?.nom ? c.nom + ' : relier' : 'Connecter'); };
+function suivreCoupure(a, preparer) {
+  a.appareil.ongattserverdisconnected = () => {
+    const etaitPret = a.pret; a.pret = false; if (a === kickr) ftms.point = null;
+    if (etaitPret && !a.volontaire) reconnecter(a, preparer);
+  };
+}
+// Au démarrage, si Chrome le permet, on relie tout seul les capteurs connus (ils se réveillent quand tu pédales : on essaie pendant quelques minutes)
+async function relierConnus() {
+  if (!navigator.bluetooth?.getDevices) return; let L = []; try { L = await navigator.bluetooth.getDevices(); } catch { return; }
+  for (const [a, preparer] of fiches) {
+    const c = connus[a.bouton.id], d = c && !a.pret && !a.essai && a.bouton.dataset.etat !== 'attente' && (L.find(q => q.id === c.id) || L.find(q => q.name && q.name === c.nom)); if (!d) continue;
+    const essai = ++a.essai; a.appareil = d; a.volontaire = false; suivreCoupure(a, preparer);
+    (async () => {
+      for (let n = 0; n < 24 && a.essai === essai; n++) {
+        afficher(a, 'attente', 'Je cherche ' + (c.nom || 'ton capteur') + '…'); await entendre(d);
+        if (a.essai !== essai) return;
+        try { await brancher(a, preparer); a.essai = 0; return; } catch { try { if (a.essai === essai) d.gatt.disconnect(); } catch { /* pas relié */ } } await attendre(4000);
+      }
+      if (a.essai === essai) { a.essai = 0; repos(a); }
+    })();
+  }
+}
+async function entendre(d) {   // attend que le capteur se signale, quand Chrome sait le faire ; sinon on tente directement
+  if (!d.watchAdvertisements) return; const fin = new AbortController();
+  try { await new Promise(oui => { d.addEventListener('advertisementreceived', oui, { once: true }); setTimeout(oui, 12000); d.watchAdvertisements({ signal: fin.signal }).catch(oui); }); } finally { fin.abort(); }
+}
 async function brancher(a, preparer) {
   const serveur = await avecDelai(a.appareil.gatt.connect(), 15000, 'Connexion trop longue');
   await avecDelai(preparer(serveur), 20000, 'Appareil trop lent à répondre');
   if (!a.appareil.gatt.connected) throw new Error('Connexion perdue');
-  a.pret = true; afficher(a, 'ok', a.appareil.name || 'Connecté');
-  if (a !== cardio) { etat.simu = 0; $('curseur').value = 0; }
+  a.pret = true; afficher(a, 'ok', a.appareil.name || 'Connecté'); connus[a.bouton.id] = { id: a.appareil.id, nom: a.appareil.name || '' }; garderConnus(); montrerPlus();
+  if (a === kickr || a === pedales || a === droite || a === vitesseur) { etat.simu = 0; $('curseur').value = 0; }
   if (a === kickr) regulerKickr();
 }
 async function reconnecter(a, preparer) {
@@ -3189,31 +3261,44 @@ for (const [a, preparer, options] of fiches) {
     if (a.bouton.dataset.etat === 'attente' && !a.essai) return;   // connexion déjà en cours
     if (a.pret) {   // deux touches pour déconnecter : évite les accidents en plein effort
       if (Date.now() - confirmation > 3000) { confirmation = Date.now(); message('Touche encore une fois pour déconnecter.', 2800); return; }
-      confirmation = 0; a.volontaire = true; a.pret = false; a.appareil.gatt.disconnect(); if (a === kickr) ftms.point = null; afficher(a, '', 'Connecter'); return;
+      confirmation = 0; a.volontaire = true; a.pret = false; a.appareil.gatt.disconnect(); if (a === kickr) ftms.point = null; repos(a); return;
     }
     if (!navigator.bluetooth) { message(window.isSecureContext ? 'Le Bluetooth web n’est pas disponible ici. Ouvre cette page dans Google Chrome sur Android.' : 'Le Bluetooth exige une adresse en https://. Mets la page en ligne (GitHub Pages par exemple) puis ouvre-la dans Chrome.', 8000); return; }
     a.essai++;   // annule une éventuelle reconnexion automatique
     try {
-      const choisi = await navigator.bluetooth.requestDevice(options);
+      const nom = !a.tous && connus[a.bouton.id]?.nom;   // capteur connu : la fenêtre ne montre que lui
+      const choisi = await navigator.bluetooth.requestDevice(nom ? { filters: [{ name: nom }], optionalServices: options.optionalServices } : options); a.tous = false;
+      const paire = a === pedales ? droite : a === droite ? pedales : null; if (paire?.pret && paire.appareil.id === choisi.id) { a.essai = 0; repos(a); message('Cette pédale est déjà reliée. Choisis l’autre : son nom se termine par L (gauche) ou R (droite).', 6000); return; }
       a.essai = 0; a.appareil = choisi; a.volontaire = false; afficher(a, 'attente', 'Connexion…');
-      choisi.ongattserverdisconnected = () => {
-        const etaitPret = a.pret; a.pret = false; if (a === kickr) ftms.point = null;
-        if (etaitPret && !a.volontaire) reconnecter(a, preparer);
-      };
+      suivreCoupure(a, preparer);
       await brancher(a, preparer);
     } catch (e) {
-      if (e.name === 'NotFoundError' && !/bluetooth/i.test(e.message)) { afficher(a, '', 'Connecter'); return; }   // fenêtre fermée
+      if (e.name === 'NotFoundError' && !/bluetooth/i.test(e.message)) { a.essai = 0; if (!a.tous && connus[a.bouton.id]?.nom) { a.tous = true; afficher(a, '', 'Voir tous les capteurs'); message('Capteur pas trouvé ? Touche encore : je te montrerai tous les capteurs autour de toi.', 5000); } else { a.tous = false; repos(a); montrerPlus(); } return; }   // fenêtre fermée
       try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ }
       afficher(a, 'erreur', 'Échec, réessaie'); message('Connexion impossible : ' + e.message, 7000);
     }
   };
 }
 
-// Priorité : pédales, puis Kickr, puis curseur de simulation
+// Capteurs en plus : cachés tant qu'on ne les a pas ajoutés
+function montrerPlus(id = null) {
+  const NOMS = { bleCadence: 'cadence', bleVitesse: 'vitesse', bleDroite: '2e pédale' };
+  for (const a of [cadenceur, vitesseur, droite]) { const k = a.bouton.id, oui = k === id || !!connus[k] || a.pret, n = NOMS[k]; for (const b of [a.bouton, document.querySelector(`[data-ble="${k}"]`)]) b.hidden = !oui; document.querySelector(`[data-plus="${k}"]`).textContent = connus[k] ? 'Retirer ' + n : n[0].toUpperCase() + n.slice(1); }
+}
+$('ajouterCapteur').onclick = () => { const o = $('choixCapteur').hidden; $('choixCapteur').hidden = !o; $('ajouterCapteur').setAttribute('aria-expanded', o); };
+for (const b of document.querySelectorAll('[data-plus]')) b.onclick = () => {
+  const a = APPAREILS.find(q => q.bouton.id === b.dataset.plus), k = a.bouton.id; $('choixCapteur').hidden = true; $('ajouterCapteur').setAttribute('aria-expanded', 'false');
+  if (connus[k]) { delete connus[k]; garderConnus(); a.volontaire = true; a.essai++; a.pret = false; try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ } a.essai = 0; repos(a); montrerPlus(); return; }
+  montrerPlus(k); a.bouton.onclick();
+};
+for (const a of APPAREILS) repos(a); montrerPlus(); relierConnus();
+
+// Priorité : pédales, puis Kickr, puis capteur de vitesse, puis curseur de simulation. Un capteur de cadence passe avant la cadence du Kickr
 function lireEffort() {
-  if (pedales.pret) return { nom: 'Pédales Assioma', watts: frais(pedales) ? pedales.watts : 0, cadence: frais(pedales) ? pedales.cadence : null };
-  if (kickr.pret) return { nom: 'Wahoo Kickr', watts: frais(kickr) ? kickr.watts : 0, cadence: frais(kickr) ? kickr.cadence : null };
-  return { nom: 'Simulation', watts: etat.simu, cadence: null };
+  if (pedales.pret || droite.pret) { const q = lirePaire(); return { nom: 'Pédales Assioma', watts: q.watts, cadence: q.cadence ?? cadenceSeule(), detail: q.texte }; }
+  if (kickr.pret) return { nom: 'Wahoo Kickr', watts: frais(kickr) ? kickr.watts : 0, cadence: cadenceSeule() ?? (frais(kickr) ? kickr.cadence : null) };
+  if (vitesseur.pret && vitesseur.vit != null) return { nom: 'Capteur de vitesse', watts: 0, cadence: cadenceSeule(), vitesse: vitesseSeule() ?? 0 };
+  return { nom: 'Simulation', watts: etat.simu, cadence: cadenceSeule() };
 }
 
 /* =====================================================================
@@ -3818,10 +3903,10 @@ $('finOui').onclick = async () => {
 };
 // Fermer l'application : tout couper proprement, puis fermer la fenêtre si la tablette l'autorise
 $('quitter').onclick = async () => {
-  await garderSortie(); libererEcran(); for (const a of [kickr, pedales, cardio]) { a.volontaire = true; a.essai++; a.pret = false; try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ } afficher(a, '', 'Connecter'); } ftms.point = null;
+  await garderSortie(); libererEcran(); for (const a of APPAREILS) { a.volontaire = true; a.essai++; a.pret = false; try { a.appareil?.gatt.disconnect(); } catch { /* déjà coupé */ } a.essai = 0; repos(a); } ftms.point = null;
   $('adieu').hidden = false; son.couper(); try { if (document.fullscreenElement) await document.exitFullscreen(); } catch { /* sans importance */ } window.close();
 };
-$('revenir').onclick = () => { $('adieu').hidden = true; };
+$('revenir').onclick = () => { $('adieu').hidden = true; relierConnus(); };
 for (const b of document.querySelectorAll('[data-ble]')) b.onclick = () => $(b.dataset.ble).onclick();
 
 let depart = false;
@@ -4091,7 +4176,7 @@ function image(t) {
   const dt = borne((t - avant) / 1000, 0, .1); avant = t; if (!parcours || !$('accueil').hidden) return;
   if (aAlleger) { aAlleger = false; rendu.setPixelRatio(finesse); rendu.setSize(innerWidth, innerHeight, false); }
   const effort = lireEffort(), pente = carrefours.pente(etat.metres);
-  etat.vitesse = calculerVitesse(effort.watts, pente, dt, effort.nom === 'Simulation'); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt; carrefours.avancer(); compteurs(effort.watts, pente, dt);
+  etat.vitesse = effort.vitesse != null ? etat.vitesse + (borne(effort.vitesse, 0, 25) - etat.vitesse) * Math.min(1, dt * 2) : calculerVitesse(effort.watts, pente, dt, effort.nom === 'Simulation'); etat.metres += etat.vitesse * dt; etat.parcouru += etat.vitesse * dt; carrefours.avancer(); compteurs(effort.watts, pente, dt);
   if (!departFait && photos.active) {   // au lancement, on démarre là où commencent les photos
     const d = photos.prochaine(etat.metres - 6.2, 2000);
     if (etat.parcouru > 5 || d === null || (d !== undefined && d < 25)) departFait = true;
@@ -4148,7 +4233,7 @@ photos.avancer(etat.metres - 6.2, dt);
     $('vWatts').textContent = Math.round(effort.watts); $('vWkg').textContent = poids ? virgule(effort.watts / poids) : '--'; $('vCadence').textContent = effort.cadence == null ? '--' : Math.round(effort.cadence);
     $('vBpm').textContent = frais(cardio, 6000) && cardio.bpm ? cardio.bpm : '--'; $('vVitesse').textContent = virgule(etat.vitesse * 3.6); majEcran(effort, pente); $('vDistance').textContent = virgule(etat.parcouru / 1000);
     if (t - tCoeur > 1000) { tCoeur = t; dessinerCoeur($('coeur'), sortie?.points || []); }
-    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom; $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 1200 W' : 'Capteur actif'; document.body.classList.toggle('capteur', !simu);
+    const simu = effort.nom === 'Simulation'; $('source').textContent = 'Source : ' + effort.nom + (effort.detail ? ` (${effort.detail})` : ''); $('curseur').disabled = !simu; $('vSimu').textContent = etat.simu + ' W'; $('infoSimu').textContent = simu ? '0 à 1200 W' : 'Capteur actif'; document.body.classList.toggle('capteur', !simu);
   }
   // Si la tablette peine, on baisse un peu la finesse de l'image
   images++;
